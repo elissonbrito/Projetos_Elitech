@@ -23,6 +23,27 @@ for (const [tipo, descricao, quantidade, unidade, fabricante, codigo] of [
   ["servico", "Instalação e configuração de câmera", 8, "un", "", ""],
 ] as const) p = P.incluirItem(p, { tipo, descricao, quantidade, unidade, fabricante, codigo }, id(), agora());
 p = P.definirPrevisaoEtapa(p, p.etapas[2].id, "2026-12-10", "2026-12-12", agora());
+p = P.registrarCalculo(p, "cftv", { cameras: [{ quantidade: 8, mbps: 2 }], horasPorDia: 24, dias: 30, percentualGravacao: 100, margem: 10, canaisNvr: 8, bandaNvrMbps: 80, baiasNvr: 1 }, agora());
+p = P.registrarCalculo(p, "poe", { dispositivos: [{ nome: "Câmera", quantidade: 8, watts: 6 }], orcamentoSwitchW: 120, padraoSwitch: "at", margemUso: 80 }, agora());
+p = P.salvarDiagrama(p, {
+  nos: [
+    { id: "i", tipo: "internet", rotulo: "Internet", x: 0, y: 0 },
+    { id: "r", tipo: "roteador", rotulo: "Roteador", x: 220, y: 0 },
+    { id: "s", tipo: "switch_poe", rotulo: "Switch PoE do rack", x: 440, y: 0 },
+    { id: "n", tipo: "nvr", rotulo: "Gravador", x: 660, y: 0 },
+    { id: "c1", tipo: "camera", rotulo: "Câmera entrada", x: 300, y: 180 },
+    { id: "c2", tipo: "camera", rotulo: "Câmera caixa", x: 520, y: 180 },
+    { id: "a", tipo: "ap", rotulo: "Wi-Fi clientes", x: 740, y: 180 },
+  ],
+  ligacoes: [
+    { id: "l1", origem: "i", destino: "r", tipo: "fibra", metros: 30 },
+    { id: "l2", origem: "r", destino: "s", tipo: "utp", metros: 2 },
+    { id: "l3", origem: "s", destino: "n", tipo: "utp", metros: 1.5 },
+    { id: "l4", origem: "s", destino: "c1", tipo: "utp", metros: 35 },
+    { id: "l5", origem: "s", destino: "c2", tipo: "utp", metros: 22 },
+    { id: "l6", origem: "s", destino: "a", tipo: "utp", metros: 18 },
+  ],
+}, agora());
 p = P.emitirDocumento(p, await sha256Hex(P.conteudoDoDocumento(p.numero, p.escopo, p.itens)), agora());
 const logo = `data:image/png;base64,${readFileSync("src/assets/simbolo-elitech.png").toString("base64")}`;
 const pdf = gerarPropostaPdf({ projeto: p, versao: 1, nomeCliente: "Restaurante Exemplo", nomeLocal: "Salão principal", tipoLocal: "Restaurante", fotos: [], logo });

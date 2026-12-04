@@ -1,6 +1,7 @@
 import { ErroDeDominio, exigir, textoPreenchido } from "./erros";
 import { LIMITE_RESPONSAVEL_TECNICO } from "./normas";
 import { limparRede, validarRedes } from "./redes";
+import { CALCULADORAS, calcular, type Linha, type TipoCalculo } from "./calculos";
 import { ehSha256 } from "./integridade";
 import type { FaseEtapa, ModeloServico } from "./modeloEtapas";
 
@@ -104,6 +105,12 @@ export interface DocumentoEmitido {
   hash: string;
   /** Nome e registro (CREA/CFT) de quem responde tecnicamente por esta versão. Fora do código de integridade. */
   responsavelTecnico?: string;
+  /**
+   * Retrato técnico do momento da emissão (vai na proposta): resultado de cada calculadora aplicada e o diagrama.
+   * Fica congelado na versão; mudar a calculadora ou o desenho depois não altera versões já emitidas.
+   */
+  dimensionamento?: { nome: string; linhas: Linha[] }[];
+  diagrama?: import("./diagrama").Diagrama;
 }
 
 export interface Aprovacao {
@@ -394,8 +401,26 @@ export function emitirDocumento(p: Projeto, hash: string, agora: Date): Projeto 
     itens: structuredClone(p.itens),
     hash,
     ...(p.responsavelTecnico ? { responsavelTecnico: p.responsavelTecnico } : {}),
+    ...retratoTecnico(p),
   };
   return tocar(p, agora, { documentos: [...p.documentos, documento], status: "aguardando_aprovacao", motivoStatus: undefined });
+}
+
+/** Resultado das calculadoras aplicadas (recalculado da entrada guardada) e cópia do diagrama. */
+function retratoTecnico(p: Projeto): Pick<DocumentoEmitido, "dimensionamento" | "diagrama"> {
+  const dimensionamento: { nome: string; linhas: Linha[] }[] = [];
+  for (const [tipo, { entrada }] of Object.entries(p.calculos ?? {})) {
+    if (!(tipo in CALCULADORAS)) continue;
+    try {
+      dimensionamento.push({ nome: CALCULADORAS[tipo as TipoCalculo].nome, linhas: calcular(tipo as TipoCalculo, entrada).linhas });
+    } catch {
+      // entrada antiga que não passa mais na validação: fica de fora do retrato
+    }
+  }
+  return {
+    ...(dimensionamento.length ? { dimensionamento } : {}),
+    ...(p.diagrama?.nos.length ? { diagrama: structuredClone(p.diagrama) } : {}),
+  };
 }
 
 export const documentoDaVersao = (p: Projeto, versao: number) => p.documentos.find((d) => d.versao === versao);

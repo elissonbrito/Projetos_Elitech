@@ -114,3 +114,12 @@ Then("as normas de {string} e {string} devem incluir {string} e {string}", funct
 Then("a norma {string} deve aparecer uma vez só", function (n: string) {
   assert.equal(normasCalculadas.filter((x) => x === n).length, 1);
 });
+
+Then("o documento versão {int} deve ter no dimensionamento {string} igual a {string}", async function (this: Mundo, v: number, rotulo: string, valor: string) {
+  const linhas = documentoDaVersao(await this.projeto(), v)?.dimensionamento?.flatMap((c) => c.linhas) ?? [];
+  assert.equal(linhas.find((l) => l.rotulo === rotulo)?.valor, valor, JSON.stringify(linhas));
+});
+
+Then("o documento versão {int} deve ter o diagrama com {int} aparelhos", async function (this: Mundo, v: number, n: number) {
+  assert.equal(documentoDaVersao(await this.projeto(), v)?.diagrama?.nos.length, n);
+});

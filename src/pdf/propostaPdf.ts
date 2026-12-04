@@ -1,6 +1,7 @@
 import { jsPDF } from "jspdf";
 import { NOMES_TIPO_ITEM, documentoDaVersao, type Projeto } from "../domain/projeto";
 import { normasDeReferencia } from "../domain/normas";
+import { TIPOS_LIGACAO, TIPOS_NO, type Diagrama } from "../domain/diagrama";
 import { aplicarPapelTimbrado, cor, CORES, LARGURA, LIMITE_CONTEUDO, MARGEM, TOPO_CONTEUDO } from "./papel";
 
 export interface DadosProposta {
@@ -102,6 +103,38 @@ export function gerarPropostaPdf(d: DadosProposta): ArrayBuffer {
   });
   y += 4;
 
+  if (documento.dimensionamento?.length) {
+    titulo("Dimensionamento");
+    for (const calc of documento.dimensionamento) {
+      garantirEspaco(10);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(9.5);
+      cor(doc, CORES.marinho);
+      doc.text(calc.nome, MARGEM, y);
+      y += 5;
+      doc.setFontSize(9);
+      for (const l of calc.linhas) {
+        garantirEspaco(5);
+        doc.setFont("helvetica", "normal");
+        cor(doc, CORES.secundario);
+        doc.text(l.rotulo, MARGEM + 2, y);
+        doc.setFont("helvetica", "bold");
+        cor(doc, CORES.texto);
+        doc.text(l.valor, LARGURA - MARGEM, y, { align: "right" });
+        y += 4.6;
+      }
+      y += 2;
+    }
+    y += 2;
+  }
+
+  if (documento.diagrama?.nos.length) {
+    const altura = desenharDiagrama(doc, documento.diagrama, 0, true);
+    if (y + altura + 12 > LIMITE_CONTEUDO) { doc.addPage(); y = TOPO_CONTEUDO; }
+    titulo("Diagrama da instalação");
+    y += desenharDiagrama(doc, documento.diagrama, y) + 4;
+  }
+
   titulo("Etapas do projeto");
   for (const frente of [...new Set(d.projeto.etapas.map((e) => e.frente))]) {
     const etapas = d.projeto.etapas.filter((e) => e.frente === frente);
@@ -150,4 +183,62 @@ export function gerarPropostaPdf(d: DadosProposta): ArrayBuffer {
     rodape: `Proposta ${d.projeto.numero} v${documento.versao} · Código de integridade (SHA-256): ${documento.hash}`,
   });
   return doc.output("arraybuffer");
+}
+
+const rgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
+const LARGURA_NO = 140;
+const ALTURA_NO = 60;
+const ALTURA_MAX_DIAGRAMA = 150; // mm
+
+/**
+ * Desenha o diagrama com primitivas do PDF (sem imagem): caixas com o nome do aparelho, linhas com o tipo e a metragem.
+ * `soMedir`: devolve só a altura que ocupará (para decidir a quebra de página).
+ */
+function desenharDiagrama(doc: jsPDF, d: Diagrama, topo: number, soMedir = false): number {
+  const minX = Math.min(...d.nos.map((n) => n.x));
+  const minY = Math.min(...d.nos.map((n) => n.y));
+  const largura = Math.max(...d.nos.map((n) => n.x)) - minX + LARGURA_NO;
+  const alturaDesenho = Math.max(...d.nos.map((n) => n.y)) - minY + ALTURA_NO;
+  const escala = Math.min(UTIL / largura, ALTURA_MAX_DIAGRAMA / alturaDesenho, 0.5);
+  const altura = alturaDesenho * escala;
+  if (soMedir) return altura;
+  const x0 = MARGEM + (UTIL - largura * escala) / 2;
+  const centro = (id: string) => {
+    const n = d.nos.find((x) => x.id === id)!;
+    return { x: x0 + (n.x - minX + LARGURA_NO / 2) * escala, y: topo + (n.y - minY + ALTURA_NO / 2) * escala };
+  };
+  doc.setFontSize(Math.max(5.5, Math.min(8, 18 * escala)));
+  for (const l of d.ligacoes) {
+    const [a, b] = [centro(l.origem), centro(l.destino)];
+    const corLinha = l.tipo === "fibra" ? CORES.vinho : CORES.marinho;
+    doc.setDrawColor(corLinha[0], corLinha[1], corLinha[2]);
+    doc.setLineWidth(0.4);
+    if (l.tipo === "wifi") doc.setLineDashPattern([1.5, 1.2], 0);
+    doc.line(a.x, a.y, b.x, b.y);
+    doc.setLineDashPattern([], 0);
+    const rotulo = l.tipo === "wifi" ? "Wi-Fi" : `${TIPOS_LIGACAO[l.tipo]} ${String(l.metros).replace(".", ",")} m`;
+    const [mx, my] = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+    const w = doc.getTextWidth(rotulo) + 2;
+    doc.setFillColor(255, 255, 255);
+    doc.rect(mx - w / 2, my - 2.4, w, 3.4, "F");
+    cor(doc, CORES.secundario);
+    doc.text(rotulo, mx, my, { align: "center" });
+  }
+  for (const n of d.nos) {
+    const t = TIPOS_NO[n.tipo];
+    const x = x0 + (n.x - minX) * escala;
+    const yy = topo + (n.y - minY) * escala;
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(...rgb(t.cor));
+    doc.setLineWidth(0.5);
+    doc.roundedRect(x, yy, LARGURA_NO * escala, ALTURA_NO * escala, 1.2, 1.2, "FD");
+    doc.setFont("helvetica", "bold");
+    cor(doc, CORES.texto);
+    const nome = doc.splitTextToSize(n.rotulo || t.nome, LARGURA_NO * escala - 2) as string[];
+    doc.text(nome.slice(0, 2), x + (LARGURA_NO * escala) / 2, yy + (ALTURA_NO * escala) / 2 - 0.5, { align: "center" });
+    doc.setFont("helvetica", "normal");
+    cor(doc, CORES.secundario);
+    if (n.rotulo && n.rotulo !== t.nome) doc.text(t.nome, x + (LARGURA_NO * escala) / 2, yy + ALTURA_NO * escala - 1.5, { align: "center" });
+  }
+  return altura;
 }

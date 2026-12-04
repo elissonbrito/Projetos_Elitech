@@ -49,3 +49,11 @@ Itens previstos em `docs/REA-ferramentas.md` que ainda não estavam na plataform
 - Fing: as colunas são reconhecidas pelo nome (IP, MAC, Vendor/Fabricante). Se a sua versão exportar com outros nomes, me mande um arquivo de exemplo (sem dados de cliente).
 - NetBox: o CSV não cria fabricantes, modelos, funções e sites; eles precisam existir lá antes.
 - Captura: até 8 MB (limite do armazenamento). Para mais, filtre no Wireshark.
+
+## Complemento (04/12/2026): pendência do plano original
+A proposta da Fase 1 (seção 3, decidido em 03/12) previa que a **proposta técnica** levasse os resultados das calculadoras e o diagrama. Isso não tinha sido feito.
+- Ao **emitir uma versão**, o projeto guarda junto o resultado de cada calculadora aplicada e uma cópia do diagrama. Mudar a calculadora ou o desenho depois **não altera** versões já emitidas (cenário de teste). Isso fica fora do código de integridade, que continua cobrindo escopo e itens.
+- O PDF ganhou as seções **Dimensionamento** e **Diagrama da instalação**, desenhado direto no PDF.
+- **No portal do cliente, a proposta continua sem o diagrama.** O banco não entrega o desenho ao cliente, como decidido na Fase 9.
+- Versões emitidas antes desta mudança saem sem as duas seções. Para tê-las, emita uma versão nova.
+- Verificação: 210 cenários (1 novo), banco 50/50, interface 15/15.

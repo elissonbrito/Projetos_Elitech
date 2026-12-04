@@ -66,6 +66,17 @@ Funcionalidade: Ciclo de vida do projeto
     Então o documento versão 1 deve ter o responsável técnico "Fulano de Tal · CFT 12345"
     E o documento versão 2 deve ter o responsável técnico "Outra Pessoa · CREA 999"
 
+  Cenário: A versão emitida guarda o dimensionamento e o diagrama do momento
+    Dado um projeto "CFTV do salão" pronto para orçamento com 8 "Câmera IP bullet 2MP"
+    E aplico ao projeto o cálculo de CFTV com 8 câmeras de 2 Mbps por 30 dias
+    E que o diagrama tem "Switch PoE" ligado por UTP de 35 m à "Câmera IP" e por fibra de 120 m ao "Roteador"
+    Quando emito o documento para orçamento
+    E aplico ao projeto o cálculo de CFTV com 8 câmeras de 4 Mbps por 30 dias
+    E emito o documento para orçamento
+    Então o documento versão 1 deve ter no dimensionamento "Banda total" igual a "16 Mbps"
+    E o documento versão 2 deve ter no dimensionamento "Banda total" igual a "32 Mbps"
+    E o documento versão 1 deve ter o diagrama com 3 aparelhos
+
   Cenário: Normas de referência pelas frentes do projeto, sem repetir
     Então as normas de "CFTV" e "Rede estruturada" devem incluir "IEC 62676-4 (nitidez DORI)" e "ANSI/TIA-606 (identificação)"
     E a norma "ABNT NBR 5410 (instalação elétrica)" deve aparecer uma vez só
