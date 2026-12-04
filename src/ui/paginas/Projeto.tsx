@@ -161,6 +161,7 @@ function AbaItens({ projeto: p }: { projeto: Projeto }) {
       <div className="linha-botoes">
         <a className="botao secundario" href={`#/plantas/${p.id}`}>▦ Planta</a>
         <a className="botao secundario" href={`#/diagrama/${p.id}`}>⇄ Diagrama</a>
+        <a className="botao secundario" href={`#/racks/${p.id}`}>▥ Rack</a>
         <a className="botao secundario" href={`#/calculadoras/${p.id}`}>∑ Calculadoras</a>
         <a className="botao secundario" href={`#/ativos/projeto/${p.id}`}>▣ Ativos</a>
       </div>

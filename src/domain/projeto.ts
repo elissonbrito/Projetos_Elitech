@@ -1,6 +1,7 @@
 import { ErroDeDominio, exigir, textoPreenchido } from "./erros";
 import { LIMITE_RESPONSAVEL_TECNICO } from "./normas";
 import { limparRede, validarRedes } from "./redes";
+import { MAX_RACKS, validarRack } from "./rack";
 import { CALCULADORAS, calcular, type Linha, type TipoCalculo } from "./calculos";
 import { ehSha256 } from "./integridade";
 import type { FaseEtapa, ModeloServico } from "./modeloEtapas";
@@ -111,6 +112,7 @@ export interface DocumentoEmitido {
    */
   dimensionamento?: { nome: string; linhas: Linha[] }[];
   diagrama?: import("./diagrama").Diagrama;
+  racks?: import("./rack").Rack[];
 }
 
 export interface Aprovacao {
@@ -147,6 +149,8 @@ export interface Projeto {
   diagrama?: import("./diagrama").Diagrama;
   /** Plantas do local com pontos marcados (fase 4). As imagens ficam no armazenamento de arquivos. */
   plantas?: import("./planta").Planta[];
+  /** Racks do projeto (fase 11). */
+  racks?: import("./rack").Rack[];
   /** Plano de endereçamento IP/VLAN (fase 10). */
   redes?: import("./redes").RedeIp[];
   aprovacao?: Aprovacao;
@@ -407,7 +411,7 @@ export function emitirDocumento(p: Projeto, hash: string, agora: Date): Projeto 
 }
 
 /** Resultado das calculadoras aplicadas (recalculado da entrada guardada) e cópia do diagrama. */
-function retratoTecnico(p: Projeto): Pick<DocumentoEmitido, "dimensionamento" | "diagrama"> {
+function retratoTecnico(p: Projeto): Pick<DocumentoEmitido, "dimensionamento" | "diagrama" | "racks"> {
   const dimensionamento: { nome: string; linhas: Linha[] }[] = [];
   for (const [tipo, { entrada }] of Object.entries(p.calculos ?? {})) {
     if (!(tipo in CALCULADORAS)) continue;
@@ -420,6 +424,7 @@ function retratoTecnico(p: Projeto): Pick<DocumentoEmitido, "dimensionamento" | 
   return {
     ...(dimensionamento.length ? { dimensionamento } : {}),
     ...(p.diagrama?.nos.length ? { diagrama: structuredClone(p.diagrama) } : {}),
+    ...(p.racks?.some((r) => r.itens.length) ? { racks: structuredClone(p.racks.filter((r) => r.itens.length)) } : {}),
   };
 }
 
@@ -772,6 +777,14 @@ export function salvarRedes(p: Projeto, redes: import("./redes").RedeIp[], agora
   const limpas = redes.map(limparRede);
   validarRedes(limpas);
   return tocar(p, agora, { redes: limpas });
+}
+
+export function salvarRacks(p: Projeto, racks: import("./rack").Rack[], agora: Date): Projeto {
+  garantirEditavel(p);
+  exigir(racks.length <= MAX_RACKS, "RACK_LIMITE", `No máximo ${MAX_RACKS} racks por projeto.`);
+  exigir(new Set(racks.map((r) => r.id)).size === racks.length, "RACK_INVALIDO", "Rack repetido.");
+  racks.forEach(validarRack);
+  return tocar(p, agora, { racks });
 }
 
 export function salvarDiagrama(p: Projeto, d: import("./diagrama").Diagrama, agora: Date): Projeto {

@@ -24,6 +24,7 @@ import { emailValido } from "../domain/portal";
 import { agendaIcs, checklistMarkdown, cronogramaCsv, listaParaOrcamento, listaParaOrcamentoCsv } from "../domain/exportacoes";
 import { sha256Hex } from "../domain/integridade";
 import { anonimizarLocal, criarLocal, editarLocal, TIPOS_LOCAL, type DadosLocal, type Local } from "../domain/local";
+import * as RK from "../domain/rack";
 import * as P from "../domain/projeto";
 import type { EntidadeAuditada, EventoAuditoria } from "../domain/auditoria";
 import type { DadosCnpj, Dependencias } from "./portas";
@@ -1058,7 +1059,50 @@ export function criarServicos(dep: Dependencias) {
     },
   };
 
-  return { contexto, clientes, locais, projetos, etapas, exportacoes, auditoria, plantas, ativos, cofre, asBuilt, chamados, planos, monitoramento, portal, catalogo };
+  /** Montagem de rack (fase 11). A tela altera o rack com as regras de domain/rack e grava o rack inteiro. */
+  const naListaDeRacks = (projetoId: string, acao: string, mudar: (racks: RK.Rack[], p: P.Projeto) => RK.Rack[]) =>
+    alterar(projetoId, acao, (p, t) => P.salvarRacks(p, mudar(p.racks ?? [], p), t));
+  const rackDe = (p: P.Projeto, rackId: string) => {
+    const r = p.racks?.find((x) => x.id === rackId);
+    if (!r) throw new ErroDeDominio("RACK_INEXISTENTE", "Rack não encontrado.");
+    return r;
+  };
+  const racks = {
+    async listar(projetoId: string): Promise<RK.Rack[]> {
+      return (await obterProjeto(projetoId)).racks ?? [];
+    },
+    async criar(projetoId: string, d: { nome: string; tipo: RK.TipoRack; alturaU?: number; profundidadeMm?: number }): Promise<RK.Rack> {
+      const novo = RK.novoRack({ ...d, id: gerarId() }, (await obterProjeto(projetoId)).racks?.length ?? 0);
+      await naListaDeRacks(projetoId, "rack.criado", (rs) => [...rs, novo]);
+      return novo;
+    },
+    salvar: (projetoId: string, rack: RK.Rack) =>
+      naListaDeRacks(projetoId, "rack.salvo", (rs, p) => { rackDe(p, rack.id); return rs.map((r) => (r.id === rack.id ? rack : r)); }),
+    remover: (projetoId: string, rackId: string) => naListaDeRacks(projetoId, "rack.removido", (rs) => rs.filter((r) => r.id !== rackId)),
+    /** Traz do diagrama o que falta e monta pelas regras. */
+    async montar(projetoId: string, rackId: string, doDiagrama = true) {
+      let resumo: { adicionados: number; cabos?: number; espacos: number; trocouAltura?: { de: number; para: number } } = { adicionados: 0, espacos: 0 };
+      await naListaDeRacks(projetoId, "rack.montado", (rs, p) => {
+        let r = rackDe(p, rackId);
+        let adicionados = 0;
+        let cabos: number | undefined;
+        if (doDiagrama && p.diagrama) {
+          const x = RK.puxarDoDiagrama(r, p.diagrama, rs.filter((o) => o.id !== rackId), gerarId);
+          r = x.rack;
+          adicionados = x.adicionados;
+          cabos = x.cabos;
+        }
+        const m = RK.montarAutomatico(r, gerarId);
+        resumo = { adicionados, ...(cabos !== undefined ? { cabos } : {}), espacos: m.espacos, ...(m.trocouAltura ? { trocouAltura: m.trocouAltura } : {}) };
+        return rs.map((o) => (o.id === rackId ? m.rack : o));
+      });
+      return resumo;
+    },
+    aplicarItens: (projetoId: string) =>
+      alterar(projetoId, "projeto.itens_rack", (p, t) => P.aplicarItensCalculados(p, "diagrama", RK.itensDosRacks(p.racks ?? []), gerarId, t, "rack:")),
+  };
+
+  return { contexto, clientes, locais, projetos, etapas, exportacoes, auditoria, plantas, ativos, cofre, asBuilt, chamados, planos, monitoramento, portal, catalogo, racks };
 }
 
 export type Servicos = ReturnType<typeof criarServicos>;

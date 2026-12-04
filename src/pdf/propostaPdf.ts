@@ -1,5 +1,7 @@
 import { jsPDF } from "jspdf";
 import { NOMES_TIPO_ITEM, documentoDaVersao, type Projeto } from "../domain/projeto";
+import { NOMES_TIPO_RACK } from "../domain/rack";
+import { desenharRack } from "./rackPdf";
 import { normasDeReferencia } from "../domain/normas";
 import { COR_LIGACAO, TIPOS_LIGACAO, TIPOS_NO, type Diagrama } from "../domain/diagrama";
 import { aplicarPapelTimbrado, cor, CORES, LARGURA, LIMITE_CONTEUDO, MARGEM, TOPO_CONTEUDO } from "./papel";
@@ -133,6 +135,18 @@ export function gerarPropostaPdf(d: DadosProposta): ArrayBuffer {
     if (y + altura + 12 > LIMITE_CONTEUDO) { doc.addPage(); y = TOPO_CONTEUDO; }
     titulo("Diagrama da instalação");
     y += desenharDiagrama(doc, documento.diagrama, y) + 4;
+  }
+
+  for (const r of documento.racks ?? []) {
+    const altura = desenharRack(doc, r, 0, 0, 80, 120, true);
+    if (y + altura + 14 > LIMITE_CONTEUDO) { doc.addPage(); y = TOPO_CONTEUDO; }
+    titulo(`Montagem do rack: ${r.nome}`);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    cor(doc, CORES.secundario);
+    doc.text(`${NOMES_TIPO_RACK[r.tipo]} ${r.alturaU}U, ${r.profundidadeMm} mm de profundidade. Vista de frente.`, MARGEM, y);
+    y += 4;
+    y += desenharRack(doc, r, MARGEM + (UTIL - 80) / 2, y, 80, 120) + 6;
   }
 
   titulo("Etapas do projeto");

@@ -11,6 +11,7 @@ import { PaginaEtapa } from "./paginas/Etapa";
 import { Clientes } from "./paginas/Clientes";
 import { PaginaCliente } from "./paginas/Cliente";
 import { Calculadoras } from "./paginas/Calculadoras";
+import { PaginaRacks } from "./paginas/Racks";
 import { PaginaDiagrama } from "./paginas/Diagrama";
 import { PaginaPlantas } from "./paginas/Planta";
 import { AbrirPorEtiqueta, PaginaAtivo, PaginaAtivos } from "./paginas/Ativos";
@@ -98,6 +99,7 @@ function Conteudo({ rota }: { rota: string }) {
   if (a === "ativos") return <PaginaAtivos />;
   if (a === "plantas" && b) return <PaginaPlantas projetoId={b} plantaId={c} />;
   if (a === "diagrama" && b) return <PaginaDiagrama projetoId={b} />;
+  if (a === "racks" && b) return <PaginaRacks projetoId={b} />;
   if (a === "calculadoras") return b && b in CALCULADORAS ? <Calculadoras tipo={b} /> : <Calculadoras projetoId={b} tipo={c} />;
   return <Projetos />;
 }

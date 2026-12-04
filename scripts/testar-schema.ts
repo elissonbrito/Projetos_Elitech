@@ -256,8 +256,10 @@ async function main() {
   await ins("projetos", "p9", {
     clienteId: "c9", localId: "l9", numero: "PRJ-2026-0009", titulo: "CFTV", status: "aguardando_aprovacao",
     etapas: [{ frente: "CFTV", nome: "Visita", fase: "levantamento", status: "concluida", observacoes: "NOTA-INTERNA-ETAPA", fotos: [{ id: "f1" }] }],
-    documentos: [{ versao: 1, hash: "h1", escopo: "8 câmeras", emitidoEm: "2026-12-03", itens: [{ tipo: "equipamento", descricao: "Câmera", quantidade: 8, unidade: "un", observacao: "MARGEM-INTERNA" }] }],
+    documentos: [{ versao: 1, hash: "h1", escopo: "8 câmeras", emitidoEm: "2026-12-03", itens: [{ tipo: "equipamento", descricao: "Câmera", quantidade: 8, unidade: "un", observacao: "MARGEM-INTERNA" }],
+      diagrama: { nos: [{ id: "n2", rotulo: "DIAGRAMA-DA-VERSAO" }] }, racks: [{ id: "r2", nome: "RACK-DA-VERSAO", itens: [] }] }],
     diagrama: { nos: [{ id: "n1", rotulo: "DIAGRAMA-INTERNO" }] },
+    racks: [{ id: "r1", nome: "RACK-INTERNO", itens: [] }],
   });
   await ins("projetos", "p8", { clienteId: "c8", localId: "l8", numero: "PRJ-2026-0008", titulo: "PROJETO-DO-OUTRO", status: "levantamento", etapas: [], documentos: [] });
   await ins("ativos", "a9", { clienteId: "c9", localId: "l9", codigo: "AT-0009", nome: "Gravador", ip: "10.9.9.9", mac: "AA:BB:CC:DD:EE:99", firmware: "FW-INTERNO" });
@@ -288,7 +290,7 @@ async function main() {
     portal = JSON.stringify((r.rows[0] as { d: unknown }).d);
     for (const deve of ["Restaurante Sabor", "PRJ-2026-0009", "8 câmeras", "AT-0009", "CHM-2026-0009", "Atendimento iniciado"])
       if (!portal.includes(deve)) throw new Error(`faltou ${deve}`);
-    for (const nao of ["NOTA-INTERNA-ETAPA", "MARGEM-INTERNA", "DIAGRAMA-INTERNO", "10.9.9.9", "AA:BB:CC", "FW-INTERNO", "NOTA-INTERNA-CHAMADO", "COFRE-CIFRADO", "PROJETO-DO-OUTRO", "Outro Cliente", "f1"])
+    for (const nao of ["NOTA-INTERNA-ETAPA", "MARGEM-INTERNA", "DIAGRAMA-INTERNO", "DIAGRAMA-DA-VERSAO", "RACK-INTERNO", "RACK-DA-VERSAO", "10.9.9.9", "AA:BB:CC", "FW-INTERNO", "NOTA-INTERNA-CHAMADO", "COFRE-CIFRADO", "PROJETO-DO-OUTRO", "Outro Cliente", "f1"])
       if (portal.includes(nao)) throw new Error(`vazou ${nao}`);
   });
   await caso("quem não é cliente não usa o portal", async () => {

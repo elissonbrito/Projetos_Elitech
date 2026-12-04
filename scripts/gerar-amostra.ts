@@ -44,6 +44,15 @@ p = P.salvarDiagrama(p, {
     { id: "l6", origem: "s", destino: "a", tipo: "utp", metros: 18 },
   ],
 }, agora());
+{
+  const RK = await import("../src/domain/rack");
+  let r = RK.novoRack({ id: "rk1", nome: "Rack principal", tipo: "parede", alturaU: 12 }, 0);
+  r = RK.montarAutomatico(RK.puxarDoDiagrama(r, p.diagrama!, [], id).rack, id).rack;
+  r = { ...r, itens: r.itens.map((i) => (i.tipo === "patch_panel" ? { ...i, nota: "Portas 1 a 3: câmeras e Wi-Fi" } : i)) };
+  p = P.salvarRacks(p, [r], agora());
+  const { folhaDeMontagemPdf } = await import("../src/pdf/rackPdf");
+  writeFileSync(`${pasta}/folha-montagem-exemplo.pdf`, Buffer.from(folhaDeMontagemPdf({ rack: r, numero: p.numero, titulo: p.titulo })));
+}
 p = P.emitirDocumento(p, await sha256Hex(P.conteudoDoDocumento(p.numero, p.escopo, p.itens)), agora());
 const logo = `data:image/png;base64,${readFileSync("src/assets/simbolo-elitech.png").toString("base64")}`;
 const pdf = gerarPropostaPdf({ projeto: p, versao: 1, nomeCliente: "Restaurante Exemplo", nomeLocal: "Salão principal", tipoLocal: "Restaurante", fotos: [], logo });
