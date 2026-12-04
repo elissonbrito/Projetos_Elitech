@@ -1,0 +1,48 @@
+{
+  "name": "elitech-projetos",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Plataforma Elitech de gestão de projetos de infraestrutura de TI",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "NODE_OPTIONS='--import tsx' cucumber-js",
+    "test:banco": "tsx scripts/testar-schema.ts",
+    "test:e2e": "playwright test",
+    "test:tudo": "npm run typecheck && npm test && npm run test:banco && npm run test:agente && npm run build && npm run test:e2e",
+    "agente:build": "esbuild src/agente/agente-kuma.ts --bundle --platform=node --format=esm --target=node20 --outfile=dist-agente/agente-kuma.mjs",
+    "test:agente": "npm run agente:build && tsx scripts/testar-agente.ts"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
+    "@types/qrcode": "^1.5.6",
+    "@xyflow/react": "^13.0.3",
+    "idb": "^8.0.4",
+    "jspdf": "^4.2.1",
+    "pdfjs-dist": "^6.5.438",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@cucumber/cucumber": "^13.3.0",
+    "@electric-sql/pglite": "^0.6.1",
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vite-plugin-pwa": "^2.0.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "core-js": false
+  }
+}

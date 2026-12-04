@@ -1,0 +1,31 @@
+# dependências e build
+node_modules/
+dist/
+dev-dist/
+*.tsbuildinfo
+test-results/
+playwright-report/
+
+# segredos: só o modelo vazio entra no git
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+supabase/.temp/
+
+# dados de clientes (LGPD): nunca versionar
+*backup*.json
+dados-titular-*.json
+*.pdf
+*.csv
+privado/
+dados/
+
+# sistema/editor
+.DS_Store
+*.swp
+.vscode/*
+.claude/settings.local.json
+dist-agente/
+dist-nuvem/
