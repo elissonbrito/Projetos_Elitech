@@ -36,6 +36,7 @@ test("do levantamento à execução, no celular e sem nuvem", async ({ page }) =
     "Entender com o responsável o que precisa ser monitorado",
     "Medir distâncias e caminhos do cabo",
     "Verificar pontos de energia e local do gravador",
+    "Conferir tomada com terra, circuito do gravador e DPS (NBR 5410)",
     "Fotografar os locais das câmeras e do gravador",
   ]) {
     await page.getByRole("checkbox", { name: item }).check();

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
-import { NOMES_STATUS_ATIVO, diasDeGarantia, type Ativo, type StatusAtivo } from "../../domain/ativo";
+import { NOMES_ACESSO, NOMES_STATUS_ATIVO, diasDeGarantia, type Ativo, type StatusAtivo, type TipoAcesso } from "../../domain/ativo";
 import { TIPOS_NO, type TipoNo } from "../../domain/diagrama";
 import { baixarArquivo } from "../../infra/foto";
 import { AcaoComTexto, Cabecalho, Campo, Vazio, dataBR } from "../componentes";
@@ -73,14 +73,14 @@ export function PaginaAtivos({ projetoId }: { projetoId?: string }) {
         {projeto && (
           <>
             <button className="botao secundario" onClick={async () => { const n = await executar(() => servicos.ativos.doDiagrama(projeto.id)); if (n !== undefined) executar(async () => n, n ? `${n} ativo(s) criados a partir do diagrama.` : "Nada novo no diagrama."); }}>Criar ativos a partir do diagrama</button>
-            <input ref={nmap} type="file" accept=".xml,text/xml,application/xml" hidden data-testid="entrada-nmap" onChange={async (e) => {
+            <input ref={nmap} type="file" accept=".xml,.csv,.json,text/xml,application/xml,text/csv,application/json" hidden data-testid="entrada-nmap" onChange={async (e) => {
               const f = e.target.files?.[0];
               e.target.value = "";
               if (!f) return;
-              const r = await executar(async () => servicos.ativos.importarNmap(await f.text(), { clienteId: projeto.clienteId, localId: projeto.localId, projetoId: projeto.id }));
-              if (r) executar(async () => r, `Varredura: ${r.novos} novo(s), ${r.atualizados} atualizado(s).`);
+              const r = await executar(async () => servicos.ativos.importarVarredura(await f.text(), { clienteId: projeto.clienteId, localId: projeto.localId, projetoId: projeto.id }));
+              if (r) executar(async () => r, `Varredura do ${r.origem}: ${r.novos} novo(s), ${r.atualizados} atualizado(s).`);
             }} />
-            <button className="botao secundario" onClick={() => nmap.current?.click()}>Importar varredura do Nmap (XML)</button>
+            <button className="botao secundario" onClick={() => nmap.current?.click()}>Importar varredura (Nmap XML ou Fing CSV/JSON)</button>
           </>
         )}
         <button className="botao secundario" disabled={!lista.length} onClick={() => baixarEtiquetas(lista)}>Etiquetas QR (PDF, A4 70 × 37 mm)</button>
@@ -88,8 +88,16 @@ export function PaginaAtivos({ projetoId }: { projetoId?: string }) {
           const csv = await executar(() => servicos.ativos.inventarioCsv(projetoId ? { projetoId } : {}));
           if (csv) baixarArquivo(`inventario-${new Date().toISOString().slice(0, 10)}.csv`, csv, "text/csv");
         }}>Inventário CSV (Snipe-IT)</button>
+        <button className="botao secundario" disabled={!lista.length} onClick={async () => {
+          const r = await executar(() => servicos.ativos.netboxCsv(projetoId ? { projetoId } : {}));
+          if (!r) return;
+          const dia = new Date().toISOString().slice(0, 10);
+          baixarArquivo(`netbox-aparelhos-${dia}.csv`, r.dispositivos, "text/csv");
+          baixarArquivo(`netbox-ips-${dia}.csv`, r.ips, "text/csv");
+        }}>NetBox (aparelhos e IPs, CSV)</button>
       </section>
-      {projeto && <p className="dica">Nmap: rode <code>nmap -sn -oX varredura.xml 192.168.0.0/24</code> na rede do cliente. Os nomes dos aparelhos são descartados (costumam ter nome de pessoa).</p>}
+      <p className="dica">NetBox: antes de importar, cadastre lá os fabricantes, modelos, funções e o site com os mesmos nomes.</p>
+      {projeto && <p className="dica">Nmap: rode <code>nmap -sn -oX varredura.xml 192.168.0.0/24</code> na rede do cliente. Fing: exporte a lista de aparelhos em CSV ou JSON. Os nomes dos aparelhos são descartados (costumam ter nome de pessoa).</p>}
     </>
   );
 }
@@ -165,6 +173,7 @@ export function PaginaAtivo({ id }: { id: string }) {
         <Campo rotulo="Observações" dica="Senhas não: elas vão para o cofre (fase 6)."><textarea rows={2} value={d.observacoes ?? ""} onChange={(e) => setD({ ...d, observacoes: e.target.value })} /></Campo>
         {mudou && <button className="botao" onClick={() => executar(() => servicos.ativos.editar(a.id, d), "Ativo atualizado.")}>Salvar</button>}
       </section>
+      <RedeEAcesso ativo={a} />
       <section className="cartao">
         <h2>Histórico</h2>
         <ul className="lista-simples">{[...a.historico].reverse().map((h, i) => <li key={i}><small>{dataBR(h.quando)}</small> {h.evento}</li>)}</ul>
@@ -177,5 +186,40 @@ export function PaginaAtivo({ id }: { id: string }) {
         </div>
       </section>
     </>
+  );
+}
+
+/** VLAN e acesso remoto (só o identificador; senha e chave ficam no cofre). */
+function RedeEAcesso({ ativo: a }: { ativo: Ativo }) {
+  const { servicos } = useSessao();
+  const executar = useExecutar();
+  const inicial = { vlan: a.vlan ? String(a.vlan) : "", tipo: (a.acesso?.tipo ?? "") as TipoAcesso | "", identificador: a.acesso?.identificador ?? "" };
+  const [d, setD] = useState(inicial);
+  useEffect(() => setD(inicial), [a.atualizadoEm]); // eslint-disable-line react-hooks/exhaustive-deps
+  const mudou = JSON.stringify(d) !== JSON.stringify(inicial);
+  return (
+    <section className="cartao">
+      <h2>Rede e acesso remoto</h2>
+      <div className="grade-2">
+        <Campo rotulo="VLAN"><input inputMode="numeric" value={d.vlan} onChange={(e) => setD({ ...d, vlan: e.target.value.replace(/\D/g, "") })} placeholder="1 a 4094" /></Campo>
+        <Campo rotulo="Acesso remoto">
+          <select value={d.tipo} onChange={(e) => setD({ ...d, tipo: e.target.value as TipoAcesso | "" })}>
+            <option value="">Nenhum</option>
+            {Object.entries(NOMES_ACESSO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </Campo>
+      </div>
+      {d.tipo && (
+        <Campo rotulo="Identificador" dica="Nome do nó, ID do RustDesk ou IP da VPN. Senha e chave privada vão no cofre.">
+          <input value={d.identificador} maxLength={100} onChange={(e) => setD({ ...d, identificador: e.target.value })} />
+        </Campo>
+      )}
+      {mudou && (
+        <button className="botao" onClick={() => executar(() => servicos.ativos.editar(a.id, {
+          vlan: d.vlan ? Number(d.vlan) : null,
+          acesso: d.tipo ? { tipo: d.tipo, identificador: d.identificador } : null,
+        }), "Rede e acesso salvos.")}>Salvar rede e acesso</button>
+      )}
+    </section>
   );
 }

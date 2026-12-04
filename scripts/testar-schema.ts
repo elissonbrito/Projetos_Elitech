@@ -277,7 +277,7 @@ async function main() {
     if ((c.rows[0] as { n: number }).n !== 1) throw new Error(JSON.stringify(c.rows));
   });
   await caso("cliente não lê nenhuma tabela direto (nem equipe_le)", async () => {
-    for (const t of ["clientes", "projetos", "ativos", "chamados", "cofre", "monitores", "solicitacoes", "aceites"]) {
+    for (const t of ["clientes", "projetos", "ativos", "chamados", "cofre", "monitores", "catalogo", "solicitacoes", "aceites"]) {
       const r = await como(CLARA, `select * from public.${t}`);
       if (r.rows.length) throw new Error(`viu ${t}`);
     }

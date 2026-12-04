@@ -1,4 +1,4 @@
-export type EntidadeAuditada = "cliente" | "local" | "projeto" | "etapa" | "documento" | "organizacao" | "ativo" | "cofre" | "chamado" | "plano" | "monitor";
+export type EntidadeAuditada = "cliente" | "local" | "projeto" | "etapa" | "documento" | "organizacao" | "ativo" | "cofre" | "chamado" | "plano" | "monitor" | "catalogo";
 
 /**
  * Trilha de auditoria (só acrescenta).

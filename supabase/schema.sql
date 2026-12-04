@@ -78,7 +78,7 @@ create policy "admin_gerencia_membros" on public.membros for all to authenticate
 do $$
 declare t text;
 begin
-  foreach t in array array['clientes', 'locais', 'projetos', 'auditoria', 'ativos', 'cofre', 'chamados', 'planos', 'monitores'] loop
+  foreach t in array array['clientes', 'locais', 'projetos', 'auditoria', 'ativos', 'cofre', 'chamados', 'planos', 'monitores', 'catalogo'] loop
     execute format($f$
       create table if not exists public.%I (
         organizacao_id uuid not null references public.organizacoes(id) on delete cascade,
@@ -115,7 +115,7 @@ create index if not exists locais_cliente_idx on public.locais (organizacao_id, 
 do $$
 declare t text;
 begin
-  foreach t in array array['clientes', 'locais', 'projetos', 'ativos', 'cofre', 'chamados', 'planos', 'monitores'] loop
+  foreach t in array array['clientes', 'locais', 'projetos', 'ativos', 'cofre', 'chamados', 'planos', 'monitores', 'catalogo'] loop
     execute format('drop policy if exists "equipe_le" on public.%I', t);
     execute format('drop policy if exists "equipe_cria" on public.%I', t);
     execute format('drop policy if exists "equipe_altera" on public.%I', t);
@@ -211,7 +211,7 @@ begin new.atualizado_em := now(); return new; end $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['clientes', 'locais', 'ativos', 'cofre', 'chamados', 'planos', 'monitores'] loop
+  foreach t in array array['clientes', 'locais', 'ativos', 'cofre', 'chamados', 'planos', 'monitores', 'catalogo'] loop
     execute format('drop trigger if exists %I on public.%I', t || '_tocar', t);
     execute format('create trigger %I before update on public.%I for each row execute function public.tocar_atualizado_em()', t || '_tocar', t);
   end loop;
@@ -234,11 +234,11 @@ create trigger auditoria_so_acrescenta before update or delete on public.auditor
 -- ---------------------------------------------------------------------
 -- 5) Permissões da API: visitante (anon) não acessa nada
 -- ---------------------------------------------------------------------
-revoke all on public.organizacoes, public.membros, public.clientes, public.locais, public.projetos, public.auditoria, public.ativos, public.cofre, public.chamados, public.planos, public.monitores from anon;
-revoke all on public.organizacoes, public.membros, public.clientes, public.locais, public.projetos, public.auditoria, public.ativos, public.cofre, public.chamados, public.planos, public.monitores from authenticated;
+revoke all on public.organizacoes, public.membros, public.clientes, public.locais, public.projetos, public.auditoria, public.ativos, public.cofre, public.chamados, public.planos, public.monitores, public.catalogo from anon;
+revoke all on public.organizacoes, public.membros, public.clientes, public.locais, public.projetos, public.auditoria, public.ativos, public.cofre, public.chamados, public.planos, public.monitores, public.catalogo from authenticated;
 grant select on public.organizacoes to authenticated;
 grant select, insert, update, delete on public.membros to authenticated;
-grant select, insert, update, delete on public.clientes, public.locais, public.projetos, public.ativos, public.cofre, public.chamados, public.planos, public.monitores to authenticated;
+grant select, insert, update, delete on public.clientes, public.locais, public.projetos, public.ativos, public.cofre, public.chamados, public.planos, public.monitores, public.catalogo to authenticated;
 grant select, insert on public.auditoria to authenticated;
 
 revoke execute on function public.sou_equipe(uuid), public.sou_admin(uuid), public.criar_organizacao(text) from public, anon;
@@ -251,8 +251,9 @@ do $$
 begin
   if exists (select 1 from pg_namespace where nspname = 'storage') then
     insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-    values ('fotos', 'fotos', false, 8388608, array['image/jpeg', 'image/png', 'image/webp'])
-    on conflict (id) do update set public = false;
+    -- application/octet-stream: capturas de rede (fase 10), sempre cifradas no aparelho antes de subir.
+    values ('fotos', 'fotos', false, 8388608, array['image/jpeg', 'image/png', 'image/webp', 'application/octet-stream'])
+    on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
 
     drop policy if exists "equipe_le_fotos" on storage.objects;
     drop policy if exists "equipe_envia_fotos" on storage.objects;
@@ -472,7 +473,7 @@ begin
         'etapas', (select coalesce(jsonb_agg(jsonb_build_object('frente', e->>'frente', 'nome', e->>'nome', 'fase', e->>'fase', 'status', e->>'status',
                      'previstaInicio', e->>'previstaInicio', 'previstaFim', e->>'previstaFim', 'concluidaEm', e->>'concluidaEm')), '[]'::jsonb)
                    from jsonb_array_elements(coalesce(p.dados->'etapas', '[]'::jsonb)) e),
-        'documentos', (select coalesce(jsonb_agg(jsonb_build_object('versao', (d->>'versao')::int, 'emitidoEm', d->>'emitidoEm', 'hash', d->>'hash', 'escopo', d->>'escopo',
+        'documentos', (select coalesce(jsonb_agg(jsonb_build_object('versao', (d->>'versao')::int, 'emitidoEm', d->>'emitidoEm', 'hash', d->>'hash', 'escopo', d->>'escopo', 'responsavelTecnico', d->>'responsavelTecnico',
                      'itens', (select coalesce(jsonb_agg(jsonb_build_object('tipo', i->>'tipo', 'descricao', i->>'descricao', 'fabricante', i->>'fabricante',
                                  'codigo', i->>'codigo', 'unidade', i->>'unidade', 'quantidade', (i->>'quantidade')::numeric)), '[]'::jsonb)
                                from jsonb_array_elements(coalesce(d->'itens', '[]'::jsonb)) i))), '[]'::jsonb)

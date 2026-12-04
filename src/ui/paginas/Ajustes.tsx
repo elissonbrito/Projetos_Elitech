@@ -1,5 +1,8 @@
 import { AgentesMonitoramento } from "./Monitoramento";
-import { useRef } from "react";
+import { useRef, useState } from "react";
+import { CATEGORIAS_CATALOGO, type CategoriaCatalogo } from "../../domain/catalogo";
+import { TIPOS_NO, type TipoNo } from "../../domain/diagrama";
+import { BotaoConfirmar } from "../componentes";
 import { modoNuvem } from "../../composition";
 import { baixarArquivo } from "../../infra/foto";
 import { Cabecalho, dataBR } from "../componentes";
@@ -32,6 +35,7 @@ export function Ajustes() {
         {sair && <button className="botao secundario" onClick={sair}>Sair</button>}
       </section>
       <Orcamentos />
+      <CatalogoNetbox />
       <AgentesMonitoramento />
       <section className="cartao">
         <h2>Cofre de senhas</h2>
@@ -103,4 +107,57 @@ function Orcamentos() {
   function avisarNada() {
     avisar({ tipo: "info", texto: "Todos os clientes já estão no orçamento." });
   }
+}
+
+/** Modelos da NetBox Device Type Library (YAML, licença CC0) para o catálogo de itens. */
+function CatalogoNetbox() {
+  const { servicos, avisar } = useSessao();
+  const executar = useExecutar();
+  const arquivo = useRef<HTMLInputElement>(null);
+  const [categoria, setCategoria] = useState<CategoriaCatalogo>("Rede");
+  const [tipoNo, setTipoNo] = useState<TipoNo | "">("switch_poe");
+  const lista = useCarregar(() => servicos.catalogo.listar(), []);
+  return (
+    <section className="cartao">
+      <h2>Catálogo do NetBox</h2>
+      <p className="secundario">Baixe o arquivo .yaml do modelo em github.com/netbox-community/devicetype-library (pasta device-types/fabricante) e importe aqui. Ele aparece na busca de itens do projeto.</p>
+      <div className="grade-2">
+        <label className="campo"><span className="rotulo-campo">Categoria</span>
+          <select value={categoria} onChange={(e) => setCategoria(e.target.value as CategoriaCatalogo)}>
+            {CATEGORIAS_CATALOGO.map((c) => <option key={c}>{c}</option>)}
+          </select>
+        </label>
+        <label className="campo"><span className="rotulo-campo">Aparelho no diagrama</span>
+          <select value={tipoNo} onChange={(e) => setTipoNo(e.target.value as TipoNo | "")}>
+            <option value="">Nenhum</option>
+            {Object.entries(TIPOS_NO).map(([k, v]) => <option key={k} value={k}>{v.nome}</option>)}
+          </select>
+        </label>
+      </div>
+      <input ref={arquivo} type="file" accept=".yaml,.yml" hidden data-testid="entrada-netbox" onChange={async (e) => {
+        const f = e.target.files?.[0];
+        e.target.value = "";
+        if (!f) return;
+        let objeto: unknown;
+        try {
+          objeto = (await import("yaml")).parse(await f.text());
+        } catch {
+          avisar({ tipo: "erro", texto: "Não consegui ler este YAML." });
+          return;
+        }
+        await executar(() => servicos.catalogo.importarNetbox(objeto, { categoria, ...(tipoNo ? { tipoNo } : {}) }), "Modelo incluído no catálogo.");
+      }} />
+      <button className="botao secundario" onClick={() => arquivo.current?.click()}>Importar modelo (.yaml)</button>
+      {lista && lista.length > 0 && (
+        <ul className="lista-simples">
+          {lista.map((i) => (
+            <li key={i.id}>
+              <b>{i.fabricante} {i.modelo}</b>{i.codigo ? ` · ${i.codigo}` : ""} <small className="secundario">{i.categoria} · {i.especificacoes}</small>{" "}
+              <BotaoConfirmar rotulo="Tirar" confirmacao="Tirar do catálogo" aoConfirmar={() => executar(() => servicos.catalogo.remover(i.id))} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
 }

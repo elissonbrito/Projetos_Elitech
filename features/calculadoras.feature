@@ -11,6 +11,8 @@ Funcionalidade: Calculadoras técnicas
     Quando calculo o CFTV com 8 câmeras de 2 Mbps, 24 h por dia, 30 dias, 100% de gravação e margem de 0%
     Então o resultado "Armazenamento" deve ser "5.184 GB"
     E o resultado "HDs sugeridos" deve ser "1 × 6 TB"
+    E o resultado "No gravador aparece como" deve ser "4,71 TB"
+    E o resultado "Cada HD de 6 TB aparece como" deve ser "5,46 TB"
 
   Cenário: Margem de segurança e gravador com 2 baias
     Quando calculo o CFTV com 16 câmeras de 4 Mbps, 24 h por dia, 30 dias, 100% de gravação e margem de 10% num gravador de 16 canais, 160 Mbps e 2 baias
@@ -58,11 +60,13 @@ Funcionalidade: Calculadoras técnicas
     Então o resultado "Nobreak sugerido" deve ser "600 VA"
     E o resultado "Autonomia estimada" deve ser "13 min"
     E o resultado "Fonte 12 V sugerida" deve ser "5 A"
+    E deve haver o alerta "entre 60% e 70% da calculada"
 
   Cenário: Wi-Fi pela área e pelos clientes (sempre estimativa)
     Quando calculo o Wi-Fi de 400 m² com paredes "alvenaria" e 60 clientes, 30 por AP
     Então o resultado "Access points" deve ser "5"
     E deve haver o alerta "site survey"
+    E deve haver o alerta "homologados pela Anatel"
 
   Cenário: Rack com 20% livre
     Quando calculo o rack com switch 1 U, gravador 1 U, patch panel 1 U e nobreak 2 U, 2 organizadores, 1 U de ventilação e 20% de folga

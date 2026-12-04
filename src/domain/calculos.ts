@@ -29,6 +29,12 @@ export function taxaEstimada(e: { megapixels: string; codec: string; fps: number
   return Math.round(base * FATOR_CODEC[e.codec] * (e.fps / 15) * FATOR_CENA[e.cena] * 100) / 100;
 }
 
+/**
+ * O HD é vendido em TB decimal (10¹² bytes) e o gravador mostra em TB binário (2⁴⁰ bytes, o "TiB"):
+ * um HD de 4 TB aparece como 3,64 TB. Use para conferir com a tela do NVR.
+ */
+export const tbNoGravador = (tbDecimal: number) => (tbDecimal * 1e12) / 2 ** 40;
+
 export const TAMANHOS_HD_TB = [1, 2, 3, 4, 6, 8, 10, 12, 14, 16, 18, 20];
 
 export interface EntradaCftv {
@@ -76,6 +82,8 @@ export function calcularCftv(e: EntradaCftv): ResultadoCalculo {
       { rotulo: "Armazenamento", valor: `${br(gb, 1)} GB` },
       { rotulo: `Com margem de ${br(e.margem)}%`, valor: `${br(tb)} TB` },
       { rotulo: "HDs sugeridos", valor: hds ? `${hds.quantidade} × ${hds.tamanho} TB` : "—" },
+      { rotulo: "No gravador aparece como", valor: `${br(tbNoGravador(tb))} TB` },
+      ...(hds ? [{ rotulo: `Cada HD de ${hds.tamanho} TB aparece como`, valor: `${br(tbNoGravador(hds.tamanho))} TB` }] : []),
     ],
     alertas,
     itens: hds ? [{ chave: "cftv:hd", tipo: "equipamento", descricao: `HD para CFTV ${hds.tamanho} TB`, unidade: "un", quantidade: hds.quantidade, observacao: `${br(tb)} TB para ${e.dias} dias` }] : [],
@@ -206,6 +214,7 @@ export function calcularEnergia(e: EntradaEnergia): ResultadoCalculo {
     const nobreak = proximo(va, NOBREAKS_VA);
     const horas = (e.bateriaAh * e.bateriaV * e.baterias * (e.eficiencia / 100)) / e.cargaW;
     linhas.push({ rotulo: "Potência aparente com margem", valor: `${br(va, 0)} VA` }, { rotulo: "Nobreak sugerido", valor: nobreak ? `${nobreak} VA` : "acima de 3000 VA" }, { rotulo: "Autonomia estimada", valor: `${br(horas * 60, 0)} min` });
+    alertas.push("Autonomia real costuma ficar entre 60% e 70% da calculada (carga alta e bateria envelhecida). Troque a bateria a cada 2 ou 3 anos.");
     if (nobreak) itens.push({ chave: "energia:nobreak", tipo: "equipamento", descricao: `Nobreak ${nobreak} VA`, unidade: "un", quantidade: 1, observacao: `carga ${br(e.cargaW)} W` });
     else alertas.push("Carga alta: dimensione nobreak dedicado ou divida os circuitos.");
   }
@@ -240,7 +249,7 @@ export function calcularWifi(e: EntradaWifi): ResultadoCalculo {
       { rotulo: "Pelos clientes", valor: `${porClientes} AP(s)` },
       { rotulo: "Access points", valor: String(aps) },
     ],
-    alertas: ["Estimativa: confirme com site survey (medição no local) antes de fechar."],
+    alertas: ["Estimativa: confirme com site survey (medição no local) antes de fechar.", "Use somente APs homologados pela Anatel."],
     itens: [{ chave: "wifi:ap", tipo: "equipamento", descricao: "Access point Wi-Fi", unidade: "un", quantidade: aps, observacao: "estimativa, confirmar com site survey" }],
   };
 }

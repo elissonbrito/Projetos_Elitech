@@ -59,7 +59,7 @@ class RepositorioSupabase<T extends { id: string }> implements Repositorio<T> {
 
 export function criarRepositoriosSupabase(db: SupabaseClient, organizacaoId: string): Repositorios {
   const r = <T extends { id: string }>(t: string, soAcrescenta = false) => new RepositorioSupabase<T>(db, t, organizacaoId, soAcrescenta);
-  return { clientes: r("clientes"), locais: r("locais"), projetos: r("projetos"), auditoria: r("auditoria", true), ativos: r("ativos"), cofre: r("cofre"), chamados: r("chamados"), planos: r("planos"), monitores: r("monitores") };
+  return { clientes: r("clientes"), locais: r("locais"), projetos: r("projetos"), auditoria: r("auditoria", true), ativos: r("ativos"), cofre: r("cofre"), chamados: r("chamados"), planos: r("planos"), monitores: r("monitores"), catalogo: r("catalogo") };
 }
 
 /** Fotos no bucket privado "fotos"; o acesso é conferido pelas políticas do Storage. */

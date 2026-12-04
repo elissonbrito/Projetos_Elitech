@@ -38,7 +38,7 @@ export class RepositorioEmMemoria<T extends { id: string }> implements Repositor
 
 export function criarRepositoriosEmMemoria(banco: BancoEmMemoria, organizacaoId: string): Repositorios {
   const r = <T extends { id: string }>(nome: string) => new RepositorioEmMemoria<T>(banco, nome, organizacaoId);
-  return { clientes: r("clientes"), locais: r("locais"), projetos: r("projetos"), auditoria: r("auditoria"), ativos: r("ativos"), cofre: r("cofre"), chamados: r("chamados"), planos: r("planos"), monitores: r("monitores") };
+  return { clientes: r("clientes"), locais: r("locais"), projetos: r("projetos"), auditoria: r("auditoria"), ativos: r("ativos"), cofre: r("cofre"), chamados: r("chamados"), planos: r("planos"), monitores: r("monitores"), catalogo: r("catalogo") };
 }
 
 export const pendenciasEmMemoria = (banco: BancoEmMemoria, organizacaoId: string) =>

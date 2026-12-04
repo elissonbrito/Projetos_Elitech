@@ -8,12 +8,17 @@ import {
   lerBackupOrcamento,
 } from "../domain/integracaoOrcamento";
 import { calcular, type TipoCalculo } from "../domain/calculos";
-import { TIPOS_LIGACAO, TIPOS_NO, diagramaVazio, itensDoDiagrama, paraDrawio, validarEstrutura, type Diagrama } from "../domain/diagrama";
+import { TIPOS_LIGACAO, TIPOS_NO, acrescentarAoDiagrama, diagramaVazio, itensDoDiagrama, lerDrawio, paraDrawio, validarEstrutura, type Diagrama } from "../domain/diagrama";
+import * as RD from "../domain/redes";
+import { itemDoDeviceType, type CategoriaCatalogo, type ItemCatalogoImportado } from "../domain/catalogo";
+import type { TipoNo } from "../domain/diagrama";
+import type { TipoItem } from "../domain/projeto";
 import { ErroDeDominio } from "../domain/erros";
 import * as PL from "../domain/planta";
 import * as AT from "../domain/ativo";
 import * as CF from "../domain/cofre";
 import * as CH from "../domain/chamado";
+import * as CA from "../domain/captura";
 import * as MO from "../domain/monitoramento";
 import { emailValido } from "../domain/portal";
 import { agendaIcs, checklistMarkdown, cronogramaCsv, listaParaOrcamento, listaParaOrcamentoCsv } from "../domain/exportacoes";
@@ -191,7 +196,9 @@ export function criarServicos(dep: Dependencias) {
       }
       // Chamados: some quem pediu e o texto livre (pode citar pessoas); fica o técnico (título, solução, medições).
       for (const c of (await repos.chamados.listar()).filter((x) => x.clienteId === id)) {
-        await repos.chamados.salvar({ ...c, solicitante: "", descricao: "", acompanhamentos: c.acompanhamentos.map((a) => (a.tipo === "nota" ? { ...a, texto: "(removido: eliminação de dados pessoais)" } : a)), atualizadoEm: agora.toISOString() });
+        // Capturas de rede podem ter qualquer coisa que passou na rede: saem inteiras.
+        for (const cap of c.capturas ?? []) await arquivos.remover(CA.caminhoDaCaptura(c, cap.id));
+        await repos.chamados.salvar({ ...c, ...(c.capturas ? { capturas: [] } : {}), solicitante: "", descricao: "", acompanhamentos: c.acompanhamentos.map((a) => (a.tipo === "nota" ? { ...a, texto: "(removido: eliminação de dados pessoais)" } : a)), atualizadoEm: agora.toISOString() });
       }
       // Portal: quem tinha acesso perde (convite e vínculo).
       if (dep.portal) for (const c of await dep.portal.convites(id)) await dep.portal.revogar(c.email);
@@ -267,6 +274,8 @@ export function criarServicos(dep: Dependencias) {
     definirPrevisao: (id: string, inicio?: string, entrega?: string) =>
       alterar(id, "projeto.previsao", (p, t) => P.definirPrevisao(p, inicio || undefined, entrega || undefined, t)),
     definirEscopo: (id: string, escopo: string) => alterar(id, "projeto.escopo", (p, t) => P.definirEscopo(p, escopo, t)),
+    definirResponsavelTecnico: (id: string, texto: string) =>
+      alterar(id, "projeto.responsavel_tecnico", (p, t) => P.definirResponsavelTecnico(p, texto, t)),
 
     incluirItem: (id: string, d: P.DadosItem) => alterar(id, "projeto.item", (p, t) => P.incluirItem(p, d, gerarId(), t)),
     editarItem: (id: string, itemId: string, d: Partial<P.DadosItem>) => alterar(id, "projeto.item", (p, t) => P.editarItem(p, itemId, d, t)),
@@ -287,6 +296,20 @@ export function criarServicos(dep: Dependencias) {
         validarEstrutura(d);
         return P.salvarDiagrama(p, d, t);
       }),
+    /** Abre um .drawio e junta ao desenho (abaixo do que já existe; nada é apagado). */
+    async importarDrawio(id: string, arquivo: string): Promise<{ aparelhos: number; ligacoes: number; ignorados: number }> {
+      const r = await lerDrawio(arquivo, gerarId);
+      await alterar(id, "projeto.drawio_importado", (p, t) => P.salvarDiagrama(p, acrescentarAoDiagrama(p.diagrama ?? diagramaVazio(), r.diagrama), t));
+      return { aparelhos: r.diagrama.nos.length, ligacoes: r.diagrama.ligacoes.length, ignorados: r.ignorados };
+    },
+    /** Plano de endereçamento (IP e VLAN). */
+    salvarRedes: (id: string, redes: RD.RedeIp[]) =>
+      alterar(id, "projeto.redes_salvas", (p, t) => P.salvarRedes(p, redes.map((r) => ({ ...r, id: r.id || gerarId() })), t)),
+    /** Confere IP e VLAN dos equipamentos do projeto contra o plano. */
+    async conferirEnderecamento(id: string): Promise<string[]> {
+      const p = await obterProjeto(id);
+      return RD.conferirEnderecamento(p.redes ?? [], (await repos.ativos.listar()).filter((a) => a.projetoId === id && a.status !== "descartado"));
+    },
     /** Gera os itens do orçamento a partir do diagrama salvo (só os itens "diagrama:"). */
     aplicarDiagrama: (id: string) =>
       alterar(id, "projeto.itens_diagrama", (p, t) => P.aplicarItensCalculados(p, "diagrama", itensDoDiagrama(p.diagrama ?? diagramaVazio()), gerarId, t, "diagrama:")),
@@ -410,11 +433,12 @@ export function criarServicos(dep: Dependencias) {
 
   const plantas = {
     /** A imagem já chega pronta (JPEG/PNG, sem metadados); PDF é convertido na tela. */
-    adicionar: (projetoId: string, d: { nome: string; conteudo: Uint8Array; tipoMime: string; largura: number; altura: number }) =>
+    /** `metrosPorPixel`: escala que já vem do arquivo (DXF com unidade). */
+    adicionar: (projetoId: string, d: { nome: string; conteudo: Uint8Array; tipoMime: string; largura: number; altura: number; metrosPorPixel?: number }) =>
       alterar(projetoId, "planta.adicionada", async (p, t) => {
         if (d.conteudo.byteLength === 0 || d.conteudo.byteLength > 8 * 1024 * 1024)
           throw new ErroDeDominio("PLANTA_INVALIDA", "A imagem da planta precisa ter até 8 MB.");
-        const pl = PL.novaPlanta({ id: gerarId(), nome: d.nome, tipoMime: d.tipoMime, largura: d.largura, altura: d.altura, sha256: await sha256Hex(d.conteudo) }, p.plantas?.length ?? 0, t);
+        const pl = PL.novaPlanta({ id: gerarId(), nome: d.nome, tipoMime: d.tipoMime, largura: d.largura, altura: d.altura, sha256: await sha256Hex(d.conteudo), ...(d.metrosPorPixel ? { metrosPorPixel: d.metrosPorPixel } : {}) }, p.plantas?.length ?? 0, t);
         const novo = P.incluirPlanta(p, pl, t);
         await arquivos.gravar(P.caminhoDaPlanta(p, pl.id), d.conteudo, d.tipoMime);
         return novo;
@@ -465,6 +489,23 @@ export function criarServicos(dep: Dependencias) {
     return AT.criarAtivo(d, { ...ids(), codigo }, relogio());
   };
 
+  /** Reconhece pelo MAC (ou pelo IP, sem MAC) e só preenche IP/MAC/fabricante vazios. */
+  const juntarHosts = async (hosts: AT.HostDescoberto[], destino: { clienteId: string; localId: string; projetoId?: string }) => {
+    const resumo = { novos: 0, atualizados: 0 };
+    for (const h of hosts) {
+      const doCliente = await listarAtivos({ clienteId: destino.clienteId });
+      const existente = doCliente.find((a) => (h.mac && a.mac === h.mac) || (!h.mac && !a.mac && a.ip === h.ip));
+      if (existente) {
+        await salvarAtivo(AT.editarAtivo(existente, { ip: h.ip, ...(existente.fabricante ? {} : { fabricante: h.fabricante }), ...(existente.mac ? {} : { mac: h.mac }) }, relogio()), "ativo.editado");
+        resumo.atualizados++;
+      } else {
+        await salvarAtivo(await novoAtivo({ ...destino, tipo: "outro", nome: `${h.fabricante || "Dispositivo"} ${h.ip}`, ip: h.ip, mac: h.mac, fabricante: h.fabricante }), "ativo.cadastrado");
+        resumo.novos++;
+      }
+    }
+    return resumo;
+  };
+  const listarAtivos = (filtro: { clienteId?: string; projetoId?: string } = {}) => ativos.listar(filtro);
   const ativos = {
     async cadastrar(d: AT.DadosAtivo): Promise<AT.Ativo> {
       await conferirVinculos(d);
@@ -503,20 +544,24 @@ export function criarServicos(dep: Dependencias) {
     /** Varredura do Nmap: reconhece pelo MAC (ou pelo IP, sem MAC) e só atualiza IP/MAC/fabricante vazios. */
     async importarNmap(xml: string, destino: { clienteId: string; localId: string; projetoId?: string }) {
       await conferirVinculos(destino);
-      const hosts = AT.lerNmapXml(xml);
-      const resumo = { novos: 0, atualizados: 0 };
-      for (const h of hosts) {
-        const doCliente = await ativos.listar({ clienteId: destino.clienteId });
-        const existente = doCliente.find((a) => (h.mac && a.mac === h.mac) || (!h.mac && !a.mac && a.ip === h.ip));
-        if (existente) {
-          await salvarAtivo(AT.editarAtivo(existente, { ip: h.ip, ...(existente.fabricante ? {} : { fabricante: h.fabricante }), ...(existente.mac ? {} : { mac: h.mac }) }, relogio()), "ativo.editado");
-          resumo.atualizados++;
-        } else {
-          await salvarAtivo(await novoAtivo({ ...destino, tipo: "outro", nome: `${h.fabricante || "Dispositivo"} ${h.ip}`, ip: h.ip, mac: h.mac, fabricante: h.fabricante }), "ativo.cadastrado");
-          resumo.novos++;
-        }
-      }
-      return resumo;
+      return juntarHosts(AT.lerNmapXml(xml), destino);
+    },
+    /** Nmap (XML) ou Fing (CSV/JSON): o tipo é reconhecido pelo conteúdo. */
+    async importarVarredura(texto: string, destino: { clienteId: string; localId: string; projetoId?: string }) {
+      await conferirVinculos(destino);
+      const { origem, hosts } = AT.lerVarredura(texto);
+      return { origem, ...(await juntarHosts(hosts, destino)) };
+    },
+    /** Dois CSVs para o NetBox: aparelhos e endereços IP (prefixo pelo plano de endereçamento do projeto). */
+    async netboxCsv(filtro: { clienteId?: string; projetoId?: string } = {}): Promise<{ dispositivos: string; ips: string }> {
+      const lista = await ativos.listar(filtro);
+      const locaisPorId = new Map((await repos.locais.listar()).map((l) => [l.id, l.nome]));
+      const redesPorProjeto = new Map((await repos.projetos.listar()).map((p) => [p.id, p.redes ?? []]));
+      const redeDoAtivo = new Map(lista.map((a) => [a.ip, a.projetoId ? redesPorProjeto.get(a.projetoId) ?? [] : []]));
+      return {
+        dispositivos: AT.netboxDispositivosCsv(lista, (id) => locaisPorId.get(id) ?? ""),
+        ips: AT.netboxIpsCsv(lista, (ip) => RD.prefixoDoIp(redeDoAtivo.get(ip) ?? [], ip)),
+      };
     },
     async inventarioCsv(filtro: { clienteId?: string; projetoId?: string } = {}): Promise<string> {
       const locaisPorId = new Map((await repos.locais.listar()).map((l) => [l.id, l.nome]));
@@ -734,6 +779,57 @@ export function criarServicos(dep: Dependencias) {
       const texto = `Teste de banda${trecho.trim() ? ` (${trecho.trim()})` : ""}: ${String(m.mbps).replace(".", ",")} Mbps · ${m.protocolo} · ${m.segundos} s`;
       return alterarChamado(id, "medicao", (c) => CH.acompanhar(c, texto, relogio(), "medicao"));
     },
+    /** Chamados no formato da API do GLPI ({"input": [...]}), sem dados de quem pediu. */
+    async glpiJson(): Promise<string> {
+      return CH.chamadosGlpiJson(await chamados.listar());
+    },
+    /** Captura do Wireshark: cifrada no aparelho com a chave do cofre (precisa estar aberto) e com prazo de guarda. */
+    async anexarCaptura(id: string, nome: string, bytes: Uint8Array): Promise<CH.Chamado> {
+      CA.validarArquivoCaptura(nome, bytes);
+      const chave = chaveAberta();
+      return alterarChamado(id, "captura_anexada", async (c) => {
+        const capturaId = gerarId();
+        const { iv, cifra } = await CA.cifrarCaptura(chave, { organizacaoId: c.organizacaoId, chamadoId: c.id, capturaId }, bytes);
+        const novo = CA.anexarCaptura(c, { id: capturaId, nome, bytes: bytes.byteLength, sha256: await sha256Hex(bytes), iv }, relogio());
+        await arquivos.gravar(CA.caminhoDaCaptura(c, capturaId), cifra, "application/octet-stream");
+        return novo;
+      });
+    },
+    /** Decifra para abrir no Wireshark. Fica na auditoria quem baixou. */
+    async baixarCaptura(id: string, capturaId: string): Promise<{ nome: string; bytes: Uint8Array }> {
+      const chave = chaveAberta();
+      const c = await obterChamado(id);
+      const cap = c.capturas?.find((x) => x.id === capturaId);
+      if (!cap) throw new ErroDeDominio("CAPTURA_INEXISTENTE", "Captura não encontrada.");
+      const cifra = await arquivos.ler(CA.caminhoDaCaptura(c, capturaId));
+      if (!cifra) throw new ErroDeDominio("CAPTURA_INDISPONIVEL", "O arquivo não está neste aparelho. Conecte à internet e tente de novo.");
+      const bytes = await CA.decifrarCaptura(chave, { organizacaoId: c.organizacaoId, chamadoId: c.id, capturaId, iv: cap.iv }, cifra);
+      if ((await sha256Hex(bytes)) !== cap.sha256) throw new ErroDeDominio("CAPTURA_ADULTERADA", "A captura não confere com a original.");
+      await auditar("chamado.captura_baixada", "chamado", id, `chamado=${c.numero}`);
+      return { nome: cap.nome, bytes };
+    },
+    removerCaptura: (id: string, capturaId: string) =>
+      alterarChamado(id, "captura_removida", async (c) => {
+        const novo = CA.retirarCaptura(c, capturaId, "removida", relogio());
+        await arquivos.remover(CA.caminhoDaCaptura(c, capturaId));
+        return novo;
+      }),
+    /** Apaga as capturas com prazo vencido (roda ao abrir a tela de chamados). Não precisa do cofre. */
+    async apagarCapturasVencidas(): Promise<number> {
+      const agora = relogio();
+      let n = 0;
+      for (const c of await repos.chamados.listar()) {
+        for (const cap of CA.capturasVencidas(c, agora)) {
+          await alterarChamado(c.id, "captura_vencida", async (x) => {
+            const novo = CA.retirarCaptura(x, cap.id, "vencida", agora);
+            await arquivos.remover(CA.caminhoDaCaptura(x, cap.id));
+            return novo;
+          });
+          n++;
+        }
+      }
+      return n;
+    },
     async csv(): Promise<string> {
       const nomeCliente = new Map((await repos.clientes.listar()).map((c) => [c.id, c.nome]));
       const cab = ["numero", "cliente", "tipo", "titulo", "prioridade", "status", "aberto_em", "respondido_em", "resolvido_em", "sla_solucao_estourado", "solucao"];
@@ -941,7 +1037,28 @@ export function criarServicos(dep: Dependencias) {
     },
   };
 
-  return { contexto, clientes, locais, projetos, etapas, exportacoes, auditoria, plantas, ativos, cofre, asBuilt, chamados, planos, monitoramento, portal };
+  // ---------- catálogo do NetBox (fase 10) ----------
+  const catalogo = {
+    /** `deviceType`: o YAML da NetBox Device Type Library já convertido em objeto (a tela converte). */
+    async importarNetbox(deviceType: unknown, escolha: { categoria: CategoriaCatalogo; tipoNo?: TipoNo; tipoItem?: TipoItem }): Promise<ItemCatalogoImportado> {
+      const novo = itemDoDeviceType(deviceType, escolha, ids(), relogio());
+      const igual = (await repos.catalogo.listar()).find((i) => i.fabricante.toLowerCase() === novo.fabricante.toLowerCase() && i.modelo.toLowerCase() === novo.modelo.toLowerCase());
+      const item = igual ? { ...novo, id: igual.id, criadoEm: igual.criadoEm } : novo;
+      await repos.catalogo.salvar(item);
+      await auditar(igual ? "catalogo.atualizado" : "catalogo.importado", "catalogo", item.id);
+      return item;
+    },
+    async listar(): Promise<ItemCatalogoImportado[]> {
+      return (await repos.catalogo.listar()).sort((a, b) => `${a.fabricante} ${a.modelo}`.localeCompare(`${b.fabricante} ${b.modelo}`, "pt-BR"));
+    },
+    async remover(id: string): Promise<void> {
+      await achar(repos.catalogo.obter(id), "CATALOGO_NAO_ENCONTRADO", "Modelo não encontrado.");
+      await repos.catalogo.remover(id);
+      await auditar("catalogo.removido", "catalogo", id);
+    },
+  };
+
+  return { contexto, clientes, locais, projetos, etapas, exportacoes, auditoria, plantas, ativos, cofre, asBuilt, chamados, planos, monitoramento, portal, catalogo };
 }
 
 export type Servicos = ReturnType<typeof criarServicos>;

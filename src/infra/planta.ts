@@ -4,7 +4,7 @@
  */
 const MAX = 2400;
 
-export interface PlantaPreparada { conteudo: Uint8Array; tipoMime: "image/jpeg"; largura: number; altura: number }
+export interface PlantaPreparada { conteudo: Uint8Array; tipoMime: "image/jpeg" | "image/png"; largura: number; altura: number; metrosPorPixel?: number }
 
 async function canvasParaJpeg(canvas: HTMLCanvasElement): Promise<PlantaPreparada> {
   const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", 0.85));
@@ -43,7 +43,46 @@ async function deImagem(arquivo: File): Promise<PlantaPreparada> {
   return canvasParaJpeg(canvas);
 }
 
-export const prepararPlanta = (arquivo: File) => (arquivo.type === "application/pdf" || /\.pdf$/i.test(arquivo.name) ? dePdf(arquivo) : deImagem(arquivo));
+/** DXF (LibreCAD/AutoCAD) → PNG de linhas pretas; com unidade no arquivo, a escala já vem pronta. */
+async function deDxf(arquivo: File): Promise<PlantaPreparada> {
+  const { lerDxf, enquadrar } = await import("../domain/dxf");
+  const desenho = lerDxf(await arquivo.text());
+  const q = enquadrar(desenho, MAX);
+  const { canvas, ctx } = canvasBranco(q.largura, q.altura);
+  ctx.strokeStyle = "#1e2430";
+  ctx.lineWidth = 1.5;
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  for (const linha of desenho.linhas) {
+    linha.forEach((p, i) => {
+      const px = q.paraPixel(p);
+      if (i === 0) ctx.moveTo(px.x, px.y);
+      else ctx.lineTo(px.x, px.y);
+    });
+  }
+  ctx.stroke();
+  ctx.fillStyle = "#5a626e";
+  ctx.textBaseline = "alphabetic";
+  for (const t of desenho.textos) {
+    const tamanho = t.altura * q.pxPorUnidade;
+    if (tamanho < 6) continue; // ilegível: não polui a planta
+    const px = q.paraPixel(t);
+    ctx.save();
+    ctx.translate(px.x, px.y);
+    ctx.rotate((-t.rotacao * Math.PI) / 180);
+    ctx.font = `${Math.min(64, tamanho)}px system-ui, sans-serif`;
+    ctx.fillText(t.texto, 0, 0);
+    ctx.restore();
+  }
+  const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/png"));
+  if (!blob) throw new Error("falha ao gerar a imagem");
+  return { conteudo: new Uint8Array(await blob.arrayBuffer()), tipoMime: "image/png", largura: canvas.width, altura: canvas.height, ...(q.metrosPorPixel ? { metrosPorPixel: q.metrosPorPixel } : {}) };
+}
+
+export const ehDxf = (arquivo: File) => /\.dxf$/i.test(arquivo.name) || arquivo.type === "image/vnd.dxf" || arquivo.type === "application/dxf";
+
+export const prepararPlanta = (arquivo: File) =>
+  ehDxf(arquivo) ? deDxf(arquivo) : arquivo.type === "application/pdf" || /\.pdf$/i.test(arquivo.name) ? dePdf(arquivo) : deImagem(arquivo);
 
 /** Imagem da planta com os pontos desenhados (para mandar ao cliente ou anexar). */
 export async function plantaComPontos(

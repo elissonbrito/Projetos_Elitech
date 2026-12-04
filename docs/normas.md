@@ -167,7 +167,7 @@ Os valores da calculadora conferem com a norma. Cuidados:
 | Armazenamento CFTV | Fórmula Mbps → GB, igual à dos fabricantes |
 | Checklist CFTV | Troca de senha padrão, firmware, placa de aviso (LGPD) |
 
-### Ajustes propostos (não aplicados; dependem da sua aprovação)
+### Ajustes aplicados em 04/12/2026
 1. **Rede:** trocar "Testar continuidade de todos os pontos" por "Testar todos os pontos (mapa de fios e comprimento)" e criar o item opcional "Anexar laudo de certificação, se prometido na proposta".
 2. **Rede e CFTV:** "Passar e identificar os cabos" passa a ser "Passar cabos separados da energia e identificar nas duas pontas (TIA-606)".
 3. **Rede e CFTV:** novo item "Conferir tomada com terra, circuito do rack e DPS (NBR 5410)".
@@ -178,4 +178,5 @@ Os valores da calculadora conferem com a norma. Cuidados:
 8. **Calculadora de energia:** aviso de que a autonomia real costuma ficar entre 60 e 70% da calculada.
 9. **Calculadora de Wi-Fi:** lembrete "use APs homologados pela Anatel".
 
-Itens 1 a 6 e 8 a 9 são só texto nos modelos e avisos. O item 7 mexe no PDF.
+Os itens 1 a 6 valem para **projetos novos**: os projetos que já existem mantêm o checklist com que foram criados.
+No item 7, o responsável técnico é preenchido na aba Documentos, fica gravado em cada versão emitida e não entra no código de integridade. As normas de referência saem automaticamente na proposta, conforme as frentes do projeto (`src/domain/normas.ts`).

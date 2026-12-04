@@ -111,3 +111,140 @@ export function paraDrawio(d: Diagrama, titulo: string): string {
   ];
   return `<mxfile host="Elitech Projetos"><diagram id="topologia" name="${xml(titulo)}"><mxGraphModel><root>${celulas.join("")}</root></mxGraphModel></diagram></mxfile>\n`;
 }
+
+// ---------- importar .drawio (fase 10) ----------
+
+const entidades = (t: string) =>
+  t.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)))
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+const atributos = (tag: string) => {
+  const a: Record<string, string> = {};
+  for (const m of tag.matchAll(/([\w:-]+)="([^"]*)"/g)) a[m[1]] = entidades(m[2]);
+  return a;
+};
+/** Rótulo do draw.io pode ser HTML ("Câmera<br>(Câmera IP)"): vira texto com quebras de linha. */
+const textoDoRotulo = (v: string) =>
+  entidades(v.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(div|p)>/gi, "\n").replace(/<[^>]+>/g, ""))
+    .split("\n").map((l) => l.trim()).filter(Boolean).join("\n");
+
+const PALAVRAS_TIPO: [RegExp, TipoNo][] = [
+  [/switch.*poe|poe.*switch/, "switch_poe"],
+  [/\b(nvr|dvr|gravador|recorder)\b/, "nvr"],
+  [/c[aâ]mera|camera|\bcam\b|\bipc\b/, "camera"],
+  [/\bswitch\b|\bsw\b/, "switch"],
+  [/access ?point|\bap\b|wi-?fi|wireless/, "ap"],
+  [/roteador|router|mikrotik|firewall|gateway/, "roteador"],
+  [/internet|cloud|nuvem|\bwan\b|provedor/, "internet"],
+  [/servidor|server|\bnas\b/, "servidor"],
+  [/impressora|printer/, "impressora"],
+  [/nobreak|\bups\b/, "nobreak"],
+  [/alarme|alarm/, "alarme"],
+  [/port[aã]o|\bgate\b/, "portao"],
+  [/computador|\bpc\b|desktop|notebook|laptop|workstation/, "computador"],
+];
+const NOME_PARA_TIPO = new Map(Object.entries(TIPOS_NO).map(([k, v]) => [v.nome.toLowerCase(), k as TipoNo]));
+
+function tipoDoAparelho(rotulo: string, estilo: string): { tipo: TipoNo; rotulo: string } {
+  const linhas = rotulo.split("\n");
+  // Arquivo gerado por nós: a última linha é "(Nome do tipo)".
+  const ultima = /^\((.+)\)$/.exec(linhas[linhas.length - 1] ?? "")?.[1]?.toLowerCase();
+  if (ultima && NOME_PARA_TIPO.has(ultima)) return { tipo: NOME_PARA_TIPO.get(ultima)!, rotulo: linhas.slice(0, -1).join(" ") };
+  const texto = `${rotulo} ${estilo.replace(/mxgraph\./g, " ").replace(/[._;=]/g, " ")}`.toLowerCase();
+  const achado = PALAVRAS_TIPO.find(([re]) => re.test(texto));
+  return { tipo: achado ? achado[1] : "outro", rotulo: linhas.join(" ") };
+}
+
+function ligacaoDoRotulo(rotulo: string, estilo: string): { tipo: TipoLigacao; metros: number } {
+  const t = `${rotulo} ${estilo}`.toLowerCase();
+  const tipo: TipoLigacao = /fibra|fiber|\bfo\b|optic/.test(t) ? "fibra" : /wi-?fi|wireless|sem fio/.test(t) || /dashed=1/.test(estilo) ? "wifi" : "utp";
+  const m = /(\d+(?:[.,]\d+)?)\s*m\b/.exec(rotulo.toLowerCase());
+  return { tipo, metros: tipo === "wifi" || !m ? 0 : Number(m[1].replace(",", ".")) };
+}
+
+/** XML do diagrama: aceita o formato aberto e o compactado (deflate + base64) que o draw.io grava por padrão. */
+async function xmlDoModelo(arquivo: string): Promise<string> {
+  exigir(/<mxfile[\s>]|<mxGraphModel[\s>]/.test(arquivo), "DRAWIO_INVALIDO", "Este arquivo não é um diagrama do draw.io (.drawio).");
+  const pagina = /<diagram\b[^>]*>([\s\S]*?)<\/diagram>/.exec(arquivo);
+  if (!pagina || /<mxGraphModel[\s>]/.test(pagina[1])) return pagina ? pagina[1] : arquivo;
+  try {
+    const bytes = Uint8Array.from(atob(pagina[1].trim()), (c) => c.charCodeAt(0));
+    const fluxo = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    return decodeURIComponent(await new Response(fluxo).text());
+  } catch {
+    exigir(false, "DRAWIO_INVALIDO", "Não consegui abrir a página compactada deste .drawio. No draw.io, use Arquivo → Propriedades → desmarque Compactado e salve de novo.");
+    return "";
+  }
+}
+
+export interface ResultadoDrawio { diagrama: Diagrama; ignorados: number }
+
+/**
+ * Lê um .drawio (1ª página): caixas viram aparelhos (o tipo vem do texto ou da forma), linhas entre
+ * duas caixas viram ligações ("Cat6 35 m", "fibra 120 m", tracejada = Wi-Fi). Textos soltos e
+ * linhas sem as duas pontas ficam de fora (contados em `ignorados`).
+ */
+export async function lerDrawio(arquivo: string, novoId: () => string): Promise<ResultadoDrawio> {
+  const modelo = await xmlDoModelo(arquivo);
+  type Celula = { id: string; valor: string; estilo: string; vertice: boolean; aresta: boolean; pai: string; origem?: string; destino?: string; x: number; y: number };
+  const celulas: Celula[] = [];
+  const blocos = modelo.match(/<(object|UserObject)\b[^>]*>[\s\S]*?<\/\1>|<mxCell\b[^>]*\/>|<mxCell\b[^>]*>[\s\S]*?<\/mxCell>/g) ?? [];
+  for (const b of blocos) {
+    const externo = atributos(/^<[^>]+>/.exec(b)![0]);
+    const celula = b.startsWith("<mxCell") ? externo : atributos(/<mxCell\b[^>]*>/.exec(b)?.[0] ?? "");
+    const geo = atributos(/<mxGeometry\b[^>]*>/.exec(b)?.[0] ?? "");
+    celulas.push({
+      id: externo.id ?? celula.id ?? "",
+      valor: externo.label ?? celula.value ?? "",
+      estilo: celula.style ?? "",
+      vertice: celula.vertex === "1",
+      aresta: celula.edge === "1",
+      pai: celula.parent ?? "",
+      origem: celula.source,
+      destino: celula.target,
+      x: Number(geo.x ?? 0) || 0,
+      y: Number(geo.y ?? 0) || 0,
+    });
+  }
+  const porId = new Map(celulas.map((c) => [c.id, c]));
+  const posicao = (c: Celula, nivel = 0): { x: number; y: number } => {
+    const pai = porId.get(c.pai);
+    if (!pai || !pai.vertice || nivel > 10) return { x: c.x, y: c.y };
+    const p = posicao(pai, nivel + 1);
+    return { x: p.x + c.x, y: p.y + c.y };
+  };
+  const rotulosDeAresta = new Map<string, string>();
+  for (const c of celulas) if (c.vertice && porId.get(c.pai)?.aresta) rotulosDeAresta.set(c.pai, `${rotulosDeAresta.get(c.pai) ?? ""} ${textoDoRotulo(c.valor)}`);
+
+  const novoDe = new Map<string, string>();
+  const nos: No[] = [];
+  let ignorados = 0;
+  for (const c of celulas.filter((x) => x.vertice && !porId.get(x.pai)?.aresta)) {
+    const rotulo = textoDoRotulo(c.valor);
+    const soTexto = /(^|;)text;|(^|;)(group|swimlane)(;|$)|shape=(table|partialRectangle)/.test(c.estilo);
+    if (soTexto || (!rotulo && !/mxgraph/.test(c.estilo))) { ignorados++; continue; }
+    const id = novoId();
+    novoDe.set(c.id, id);
+    const { tipo, rotulo: nome } = tipoDoAparelho(rotulo, c.estilo);
+    const p = posicao(c);
+    nos.push({ id, tipo, rotulo: nome.slice(0, 80), x: Math.round(p.x), y: Math.round(p.y) });
+  }
+  const ligacoes: Ligacao[] = [];
+  for (const c of celulas.filter((x) => x.aresta)) {
+    const origem = c.origem && novoDe.get(c.origem);
+    const destino = c.destino && novoDe.get(c.destino);
+    if (!origem || !destino || origem === destino) { ignorados++; continue; }
+    ligacoes.push({ id: novoId(), origem, destino, ...ligacaoDoRotulo(`${textoDoRotulo(c.valor)} ${rotulosDeAresta.get(c.id) ?? ""}`, c.estilo) });
+  }
+  exigir(nos.length > 0, "DRAWIO_VAZIO", "Não achei aparelhos neste diagrama.");
+  const diagrama = { nos, ligacoes };
+  validarEstrutura(diagrama);
+  return { diagrama, ignorados };
+}
+
+/** Junta o importado ao desenho atual, abaixo do que já existe (nada é apagado). */
+export function acrescentarAoDiagrama(atual: Diagrama, novo: Diagrama): Diagrama {
+  const base = atual.nos.length ? Math.max(...atual.nos.map((n) => n.y)) + 160 : 0;
+  const topo = novo.nos.length ? Math.min(...novo.nos.map((n) => n.y)) : 0;
+  return { nos: [...atual.nos, ...novo.nos.map((n) => ({ ...n, y: n.y - topo + base }))], ligacoes: [...atual.ligacoes, ...novo.ligacoes] };
+}

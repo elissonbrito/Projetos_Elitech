@@ -25,6 +25,7 @@ export function PaginaChamados() {
   const [todos, setTodos] = useState(false);
   const dados = useCarregar(async () => {
     await servicos.planos.gerarVencidos(); // preventivas vencidas viram chamado ao abrir a tela
+    await servicos.chamados.apagarCapturasVencidas(); // capturas de rede com prazo vencido saem
     await servicos.portal.converterSolicitacoes().catch(() => undefined); // pedidos do portal (sem rede, fica para depois)
     const [lista, clientes] = await Promise.all([todos ? servicos.chamados.listar() : servicos.chamados.fila(), servicos.clientes.listar()]);
     const fora = (await servicos.monitoramento.painel()).filter((m) => m.estado === "down").length;
@@ -54,6 +55,7 @@ export function PaginaChamados() {
       <section className="cartao linha-botoes coluna">
         <a className="botao secundario" href="#/chamados/planos">Planos de preventiva</a>
         <button className="botao secundario" onClick={async () => { const csv = await executar(() => servicos.chamados.csv()); if (csv) baixarArquivo(`chamados-${new Date().toISOString().slice(0, 10)}.csv`, csv, "text/csv;charset=utf-8"); }}>Exportar chamados (CSV)</button>
+        <button className="botao secundario" onClick={async () => { const json = await executar(() => servicos.chamados.glpiJson()); if (json) baixarArquivo(`chamados-glpi-${new Date().toISOString().slice(0, 10)}.json`, json, "application/json"); }}>Exportar para o GLPI (JSON)</button>
       </section>
     </>
   );
@@ -211,7 +213,49 @@ export function PaginaChamado({ id }: { id: string }) {
           </>
         )}
       </section>
+      <Capturas chamado={c} fechado={fechado} />
     </>
+  );
+}
+
+const tamanho = (b: number) => (b < 1024 * 1024 ? `${Math.ceil(b / 1024)} KB` : `${(b / 1024 / 1024).toFixed(1).replace(".", ",")} MB`);
+
+/** Capturas do Wireshark: cifradas com a chave do cofre e apagadas sozinhas no prazo. */
+function Capturas({ chamado: c, fechado }: { chamado: Chamado; fechado: boolean }) {
+  const { servicos } = useSessao();
+  const executar = useExecutar();
+  const entrada = useRef<HTMLInputElement>(null);
+  const cofre = useCarregar(() => servicos.cofre.estado(), []);
+  const lista = c.capturas ?? [];
+  return (
+    <section className="cartao">
+      <h2>Capturas de rede (Wireshark)</h2>
+      {lista.length === 0 && <p className="secundario">Nenhuma captura.</p>}
+      <ul className="lista-simples">
+        {lista.map((x) => (
+          <li key={x.id}>
+            <strong>{x.nome}</strong> <small className="secundario">{tamanho(x.bytes)} · apaga em {dataBR(x.expiraEm)}</small>{" "}
+            <button className="botao-link" disabled={!cofre?.aberto} onClick={async () => {
+              const r = await executar(() => servicos.chamados.baixarCaptura(c.id, x.id));
+              if (r) baixarArquivo(r.nome, r.bytes, "application/vnd.tcpdump.pcap");
+            }}>Baixar</button>{" · "}
+            <BotaoConfirmar rotulo="Apagar" confirmacao="Apagar captura" aoConfirmar={() => executar(() => servicos.chamados.removerCaptura(c.id, x.id), "Captura apagada.")} />
+          </li>
+        ))}
+      </ul>
+      {!cofre?.aberto && <p className="aviso-inline">Para anexar ou baixar, <a href="#/cofre">abra o cofre</a>: a captura é cifrada com a chave dele.</p>}
+      {!fechado && cofre?.aberto && (
+        <>
+          <input ref={entrada} type="file" accept=".pcapng,.pcap,.cap" hidden data-testid="entrada-captura" onChange={async (e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (f) await executar(async () => servicos.chamados.anexarCaptura(c.id, f.name, new Uint8Array(await f.arrayBuffer())), "Captura anexada (cifrada).");
+          }} />
+          <button className="botao secundario" onClick={() => entrada.current?.click()}>Anexar captura (.pcapng)</button>
+        </>
+      )}
+      <p className="dica">Capturas podem ter senhas e dados pessoais: ficam cifradas no celular e na nuvem e são apagadas em 30 dias. Filtre no Wireshark só o necessário (até 8 MB).</p>
+    </section>
   );
 }
 

@@ -52,6 +52,8 @@ export interface Chamado {
   solucao: string;
   pausas: Pausa[];
   acompanhamentos: Acompanhamento[];
+  /** Capturas de rede cifradas (fase 10). */
+  capturas?: import("./captura").CapturaRede[];
   atualizadoEm: string;
 }
 
@@ -248,4 +250,38 @@ export function avancarPlano(p: PlanoManutencao, hoje: string, agora: Date): Pla
   let proxima = p.proxima;
   while (proxima <= hoje) proxima = somarMeses(proxima, p.periodicidadeMeses);
   return { ...p, proxima, atualizadoEm: agora.toISOString() };
+}
+
+// ---------- GLPI (fase 10) ----------
+
+const GLPI_TIPO: Record<TipoChamado, number> = { incidente: 1, requisicao: 2, preventiva: 2 };
+const GLPI_NIVEL: Record<Nivel, number> = { 1: 2, 2: 3, 3: 4 }; // GLPI: 2 baixa, 3 média, 4 alta
+const GLPI_PRIORIDADE: Record<Prioridade, number> = { baixa: 2, media: 3, alta: 4, critica: 5 };
+const GLPI_STATUS: Record<StatusChamado, number> = { aberto: 1, em_atendimento: 2, aguardando_cliente: 4, resolvido: 5, fechado: 6 };
+const dataGlpi = (iso?: string) => (iso ? iso.slice(0, 19).replace("T", " ") : undefined);
+
+/**
+ * Chamados no formato da API REST do GLPI (POST /apirest.php/Ticket com {"input": [...]}).
+ * Acompanhamentos e solução vão no texto do chamado. Quem pediu (dado pessoal) NÃO sai.
+ */
+export function chamadosGlpiJson(chamados: Chamado[]): string {
+  const input = chamados.map((c) => {
+    const historico = c.acompanhamentos.map((a) => `- ${a.quando.slice(0, 16).replace("T", " ")}: ${a.texto}`).join("\n");
+    const content = [c.descricao, historico && `Acompanhamentos:\n${historico}`, c.solucao && `Solução: ${c.solucao}`].filter(Boolean).join("\n\n");
+    return {
+      externalid: c.numero,
+      name: c.titulo,
+      content,
+      type: GLPI_TIPO[c.tipo],
+      urgency: GLPI_NIVEL[c.urgencia],
+      impact: GLPI_NIVEL[c.impacto],
+      priority: GLPI_PRIORIDADE[c.prioridade],
+      status: GLPI_STATUS[c.status],
+      date: dataGlpi(c.abertoEm),
+      ...(c.respondidoEm ? { takeintoaccountdate: dataGlpi(c.respondidoEm) } : {}),
+      ...(c.resolvidoEm ? { solvedate: dataGlpi(c.resolvidoEm) } : {}),
+      ...(c.fechadoEm ? { closedate: dataGlpi(c.fechadoEm) } : {}),
+    };
+  });
+  return JSON.stringify({ input }, null, 2) + "\n";
 }

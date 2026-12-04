@@ -1,4 +1,6 @@
 import { ErroDeDominio, exigir, textoPreenchido } from "./erros";
+import { LIMITE_RESPONSAVEL_TECNICO } from "./normas";
+import { limparRede, validarRedes } from "./redes";
 import { ehSha256 } from "./integridade";
 import type { FaseEtapa, ModeloServico } from "./modeloEtapas";
 
@@ -100,6 +102,8 @@ export interface DocumentoEmitido {
   escopo: string;
   itens: ItemNecessario[];
   hash: string;
+  /** Nome e registro (CREA/CFT) de quem responde tecnicamente por esta versão. Fora do código de integridade. */
+  responsavelTecnico?: string;
 }
 
 export interface Aprovacao {
@@ -121,6 +125,8 @@ export interface Projeto {
   status: StatusProjeto;
   motivoStatus?: string;
   responsavelId?: string;
+  /** Responsável técnico para a próxima versão da proposta (nome e registro CREA/CFT). */
+  responsavelTecnico?: string;
   previsaoInicio?: string;
   previsaoEntrega?: string;
   iniciadoEm?: string;
@@ -134,6 +140,8 @@ export interface Projeto {
   diagrama?: import("./diagrama").Diagrama;
   /** Plantas do local com pontos marcados (fase 4). As imagens ficam no armazenamento de arquivos. */
   plantas?: import("./planta").Planta[];
+  /** Plano de endereçamento IP/VLAN (fase 10). */
+  redes?: import("./redes").RedeIp[];
   aprovacao?: Aprovacao;
   criadoEm: string;
   atualizadoEm: string;
@@ -252,6 +260,13 @@ export function definirPrevisao(p: Projeto, inicio: string | undefined, entrega:
 export function definirEscopo(p: Projeto, escopo: string, agora: Date): Projeto {
   garantirItensEditaveis(p);
   return tocar(p, agora, { escopo: escopo.trim() });
+}
+
+export function definirResponsavelTecnico(p: Projeto, texto: string, agora: Date): Projeto {
+  garantirItensEditaveis(p);
+  const valor = texto.trim();
+  exigir(valor.length <= LIMITE_RESPONSAVEL_TECNICO, "RESPONSAVEL_TECNICO", `Use até ${LIMITE_RESPONSAVEL_TECNICO} caracteres.`);
+  return tocar(p, agora, { responsavelTecnico: valor || undefined });
 }
 
 export function renomear(p: Projeto, titulo: string, agora: Date): Projeto {
@@ -378,6 +393,7 @@ export function emitirDocumento(p: Projeto, hash: string, agora: Date): Projeto 
     escopo: p.escopo,
     itens: structuredClone(p.itens),
     hash,
+    ...(p.responsavelTecnico ? { responsavelTecnico: p.responsavelTecnico } : {}),
   };
   return tocar(p, agora, { documentos: [...p.documentos, documento], status: "aguardando_aprovacao", motivoStatus: undefined });
 }
@@ -724,6 +740,13 @@ function mesclarPlantas(base?: Projeto["plantas"], outra?: Projeto["plantas"]): 
 
 export function registrarCalculo(p: Projeto, tipo: string, entrada: unknown, agora: Date): Projeto {
   return tocar(p, agora, { calculos: { ...(p.calculos ?? {}), [tipo]: { entrada, em: agora.toISOString() } } });
+}
+
+export function salvarRedes(p: Projeto, redes: import("./redes").RedeIp[], agora: Date): Projeto {
+  garantirEditavel(p);
+  const limpas = redes.map(limparRede);
+  validarRedes(limpas);
+  return tocar(p, agora, { redes: limpas });
 }
 
 export function salvarDiagrama(p: Projeto, d: import("./diagrama").Diagrama, agora: Date): Projeto {

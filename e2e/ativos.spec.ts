@@ -33,7 +33,7 @@ test("ativos: cadastrar, QR, abrir pela etiqueta, etiquetas, Nmap e CSV", async 
   await page.getByRole("link", { name: "Voltar" }).click();
 
   await page.getByTestId("entrada-nmap").setInputFiles({ name: "varredura.xml", mimeType: "text/xml", buffer: Buffer.from(NMAP) });
-  await expect(page.getByText("Varredura: 1 novo(s), 0 atualizado(s).")).toBeVisible();
+  await expect(page.getByText("Varredura do Nmap: 1 novo(s), 0 atualizado(s).")).toBeVisible();
   await expect(page.getByText("Intelbras 192.168.0.10")).toBeVisible();
   await expect(page.getByText("iPhone-da-Maria")).toHaveCount(0);
 

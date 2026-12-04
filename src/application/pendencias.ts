@@ -37,6 +37,7 @@ export function comRegistroDePendencias(
     chamados: envolver("chamados", repos.chamados),
     planos: envolver("planos", repos.planos),
     monitores: envolver("monitores", repos.monitores),
+    catalogo: envolver("catalogo", repos.catalogo),
   };
 }
 
@@ -49,23 +50,63 @@ export function comRegistroDeArquivos(
   pendencias: Repositorio<Pendencia>,
   relogio: () => Date,
 ): ArmazenamentoArquivos {
+  /** `org/projeto/etapa|plantas/arquivo` ou `org/chamado/capturas/arquivo` (fase 10). */
+  const partes = (caminho: string) => {
+    const [, entidadeId, pasta, arquivoId] = caminho.split("/");
+    return { entidadeId, arquivoId, colecao: (pasta === "capturas" ? "chamados" : "projetos") as NomeColecao };
+  };
+  const idRemocao = (caminho: string) => `remover-arquivo:${caminho}`;
   return {
     ler: (caminho) => arquivos.ler(caminho),
-    remover: (caminho) => arquivos.remover(caminho),
+    /** Apaga no aparelho e agenda apagar na nuvem (o envio pendente, se houver, é cancelado). */
+    async remover(caminho) {
+      await arquivos.remover(caminho);
+      const { entidadeId, arquivoId, colecao } = partes(caminho);
+      await pendencias.remover(`foto:${arquivoId}`);
+      await pendencias.salvar({ id: idRemocao(caminho), tipo: "remover_arquivo", colecao, entidadeId, caminho, criadaEm: relogio().toISOString(), tentativas: 0 });
+    },
     async gravar(caminho, bytes, tipoMime) {
       await arquivos.gravar(caminho, bytes, tipoMime);
-      const [, projetoId, , fotoId] = caminho.split("/");
+      const { entidadeId, arquivoId, colecao } = partes(caminho);
+      await pendencias.remover(idRemocao(caminho));
       await pendencias.salvar({
-        id: `foto:${fotoId}`,
+        id: `foto:${arquivoId}`,
         tipo: "foto",
-        colecao: "projetos",
-        entidadeId: projetoId,
-        fotoId,
+        colecao,
+        entidadeId,
+        fotoId: arquivoId,
         caminho,
         tipoMime,
         criadaEm: relogio().toISOString(),
         tentativas: 0,
       });
+    },
+  };
+}
+
+/**
+ * Arquivo que não está no aparelho (foto tirada em outro celular, por exemplo) é buscado na nuvem
+ * e guardado no aparelho para as próximas vezes. Sem internet, fica como "não disponível".
+ */
+export function comLeituraDaNuvem(
+  arquivos: ArmazenamentoArquivos,
+  locais: ArmazenamentoArquivos,
+  remotos: ArmazenamentoArquivos,
+  online: () => boolean,
+): ArmazenamentoArquivos {
+  return {
+    gravar: (c, b, t) => arquivos.gravar(c, b, t),
+    remover: (c) => arquivos.remover(c),
+    async ler(caminho) {
+      const aqui = await arquivos.ler(caminho);
+      if (aqui || !online()) return aqui;
+      try {
+        const daNuvem = await remotos.ler(caminho);
+        if (daNuvem) await locais.gravar(caminho, daNuvem, "application/octet-stream");
+        return daNuvem;
+      } catch {
+        return undefined;
+      }
     },
   };
 }

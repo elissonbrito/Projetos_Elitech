@@ -50,6 +50,7 @@ export function criarSincronizador(p: PortasSincronizacao) {
     const bytes = await p.arquivosLocais.ler(pend.caminho!);
     if (!bytes) throw new Error("arquivo da foto não encontrado no aparelho");
     await p.arquivosRemotos.gravar(pend.caminho!, bytes, pend.tipoMime ?? "image/jpeg");
+    if (pend.colecao !== "projetos") return; // captura de chamado: não há marca de "enviada"
     const projeto = await p.local.projetos.obter(pend.entidadeId);
     if (!projeto) return;
     await p.local.projetos.salvar(marcarFotoEnviada(projeto, pend.fotoId!));
@@ -74,7 +75,7 @@ export function criarSincronizador(p: PortasSincronizacao) {
       if (lista.length === 0) return;
       for (const pend of lista) {
         try {
-          await (pend.tipo === "foto" ? enviarFoto(pend) : enviarRegistro(pend));
+          await (pend.tipo === "foto" ? enviarFoto(pend) : pend.tipo === "remover_arquivo" ? p.arquivosRemotos.remover(pend.caminho!) : enviarRegistro(pend));
           const atual = await p.pendencias.obter(pend.id);
           if (atual && atual.criadaEm === pend.criadaEm && atual.tentativas === pend.tentativas) await p.pendencias.remover(pend.id);
           resumo.enviados++;

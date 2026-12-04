@@ -42,7 +42,7 @@ class RepositorioIndexedDb<T extends { id: string }> implements Repositorio<T> {
 
 export function criarRepositoriosIndexedDb(db: BancoLocal, organizacaoId: string): Repositorios {
   const r = <T extends { id: string }>(c: string) => new RepositorioIndexedDb<T>(db, c, organizacaoId);
-  return { clientes: r("clientes"), locais: r("locais"), projetos: r("projetos"), auditoria: r("auditoria"), ativos: r("ativos"), cofre: r("cofre"), chamados: r("chamados"), planos: r("planos"), monitores: r("monitores") };
+  return { clientes: r("clientes"), locais: r("locais"), projetos: r("projetos"), auditoria: r("auditoria"), ativos: r("ativos"), cofre: r("cofre"), chamados: r("chamados"), planos: r("planos"), monitores: r("monitores"), catalogo: r("catalogo") };
 }
 
 export const pendenciasIndexedDb = (db: BancoLocal, organizacaoId: string): Repositorio<Pendencia> =>

@@ -5,6 +5,7 @@ import type { Projeto } from "../../domain/projeto";
 import { baixarArquivo } from "../../infra/foto";
 import { plantaComPontos, prepararPlanta } from "../../infra/planta";
 import { BotaoConfirmar, Cabecalho, Campo, Vazio } from "../componentes";
+import { ErroDeDominio } from "../../domain/erros";
 import { ir, useCarregar, useExecutar, useSessao } from "../contexto";
 
 /** Lista de plantas do projeto + envio de uma nova (foto, imagem ou PDF). */
@@ -37,23 +38,25 @@ export function PaginaPlantas({ projetoId, plantaId }: { projetoId: string; plan
       <section className="cartao">
         <h2>Nova planta</h2>
         <Campo rotulo="Nome (andar, setor…)"><input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Térreo" /></Campo>
-        <input ref={entrada} type="file" accept="image/*,application/pdf" hidden data-testid="entrada-planta" onChange={async (e) => {
+        <input ref={entrada} type="file" accept="image/*,application/pdf,.dxf" hidden data-testid="entrada-planta" onChange={async (e) => {
           const arquivo = e.target.files?.[0];
           e.target.value = "";
           if (!arquivo) return;
           setPreparando(true);
           try {
             const img = await prepararPlanta(arquivo);
-            const p = await executar(() => servicos.plantas.adicionar(projetoId, { nome: nome || arquivo.name.replace(/\.[^.]+$/, ""), ...img }), "Planta adicionada.");
+            const p = await executar(() => servicos.plantas.adicionar(projetoId, { nome: nome || arquivo.name.replace(/\.[^.]+$/, ""), ...img }),
+              img.metrosPorPixel ? "Planta adicionada com a escala do desenho." : "Planta adicionada.");
             if (p) ir(`/plantas/${projetoId}/${p.plantas!.at(-1)!.id}`);
-          } catch {
-            avisar({ tipo: "erro", texto: "Não foi possível ler este arquivo. Use foto, imagem (JPG/PNG) ou PDF." });
+          } catch (erro) {
+            avisar({ tipo: "erro", texto: erro instanceof ErroDeDominio ? erro.message : "Não foi possível ler este arquivo. Use foto, imagem (JPG/PNG), PDF ou DXF." });
           } finally {
             setPreparando(false);
           }
         }} />
-        <button className="botao largo" disabled={preparando} onClick={() => entrada.current?.click()}>{preparando ? "Preparando…" : "Escolher foto, imagem ou PDF"}</button>
+        <button className="botao largo" disabled={preparando} onClick={() => entrada.current?.click()}>{preparando ? "Preparando…" : "Escolher foto, imagem, PDF ou DXF"}</button>
         <p className="dica">Do PDF entra a 1ª página. Dá para fotografar a planta em papel. A imagem é regravada sem localização (GPS).</p>
+        <p className="dica">DXF (LibreCAD, AutoCAD): salve em texto (ASCII). Se o desenho tiver unidade (mm, cm ou m), a escala já entra pronta; senão, calibre com uma medida conhecida.</p>
       </section>
     </>
   );

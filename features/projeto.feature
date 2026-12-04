@@ -57,6 +57,19 @@ Funcionalidade: Ciclo de vida do projeto
     Então o projeto deve ter o documento na versão 2
     E o documento versão 1 deve continuar com 8 "Câmera IP bullet 2MP"
 
+  Cenário: Responsável técnico fica gravado na versão emitida
+    Dado um projeto "CFTV do salão" pronto para orçamento com 8 "Câmera IP bullet 2MP"
+    Quando defino o responsável técnico "Fulano de Tal · CFT 12345"
+    E emito o documento para orçamento
+    E defino o responsável técnico "Outra Pessoa · CREA 999"
+    E emito o documento para orçamento
+    Então o documento versão 1 deve ter o responsável técnico "Fulano de Tal · CFT 12345"
+    E o documento versão 2 deve ter o responsável técnico "Outra Pessoa · CREA 999"
+
+  Cenário: Normas de referência pelas frentes do projeto, sem repetir
+    Então as normas de "CFTV" e "Rede estruturada" devem incluir "IEC 62676-4 (nitidez DORI)" e "ANSI/TIA-606 (identificação)"
+    E a norma "ABNT NBR 5410 (instalação elétrica)" deve aparecer uma vez só
+
   Cenário: Aprovação registra o orçamento externo e a versão usada
     Dado um projeto "CFTV do salão" pronto para orçamento com 8 "Câmera IP bullet 2MP"
     E que emiti o documento para orçamento

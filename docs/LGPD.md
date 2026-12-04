@@ -20,6 +20,8 @@
 | Estado dos equipamentos (nome do monitor, no ar/fora, latência) | Leituras (30 dias) e monitores | Manutenção e chamados | V |
 | E-mail do cliente com acesso ao portal; aceite da proposta (e-mail, data, versão, código) | Convites e aceites (nuvem) | Dar acesso e comprovar o aceite | V |
 | Ações do técnico | Auditoria | Segurança e rastreabilidade | IX (legítimo interesse) |
+| Capturas de rede (Wireshark) anexadas a chamados | Arquivo **cifrado no aparelho** (chave do cofre); nuvem só guarda o cifrado | Diagnóstico | V |
+| Acesso remoto do equipamento (tipo e identificador público, sem senha) | Ativos | Manutenção | V |
 
 A **base legal, a finalidade, o canal e a data** são obrigatórios no cadastro do cliente (`features/lgpd.feature`).
 
@@ -33,6 +35,9 @@ A **base legal, a finalidade, o canal e a data** são obrigatórios no cadastro 
 - **Varredura do Nmap**: só IP, MAC e fabricante da placa entram no inventário. O **nome do aparelho (hostname) é descartado**, porque costuma trazer nome de pessoa, como "iPhone-da-Maria" (cenário de teste). Aparelhos pessoais que aparecerem na varredura podem ser descartados na lista.
 - **Auditoria** registra ação, ids e número do projeto, **nunca** nome, telefone ou endereço (cenário de teste dedicado).
 - **Erros de sincronização** guardam só código/mensagem técnica curta.
+- **Varredura do Fing**: mesma regra do Nmap, o nome do aparelho é descartado (cenário de teste).
+- **Capturas de rede** podem conter senhas e dados pessoais de quem usava a rede: são cifradas antes de gravar, **apagadas sozinhas em 30 dias** e saem junto na eliminação dos dados do cliente. Baixar exige o cofre aberto e fica na auditoria.
+- **Exportação para o GLPI** não leva o nome de quem pediu o chamado.
 
 ## Consulta de CNPJ (BrasilAPI)
 - Usa a **BrasilAPI**, que serve os dados abertos do CNPJ publicados pela Receita Federal. É gratuita, de código aberto e não pede chave.
@@ -48,7 +53,7 @@ A **base legal, a finalidade, o canal e a data** são obrigatórios no cadastro 
 ## Direitos do titular (art. 18)
 - **Acesso e portabilidade**: tela do cliente → "Exportar dados do titular" (JSON com cadastro, locais e projetos).
 - **Correção**: edição do cadastro.
-- **Eliminação**: **tira o acesso ao portal** (convite e vínculo). Nos **chamados**, apaga quem pediu, os detalhes e as anotações livres; mantém título, solução e medições, que são técnicos. Apaga também as **senhas do cofre** daquele cliente e as **plantas** (imagem e pontos), porque a planta de uma casa ou empresa mostra o interior do local e a posição das câmeras. Além disso, "Eliminar dados pessoais" anonimiza nome, contato, endereços dos locais, legendas de fotos e anotações das etapas. Fica **bloqueada enquanto houver projeto aprovado/em execução** (o serviço ainda está sendo prestado).
+- **Eliminação**: **tira o acesso ao portal** (convite e vínculo). Nos **chamados**, apaga quem pediu, os detalhes e as anotações livres; mantém título, solução e medições, que são técnicos. Apaga também as **senhas do cofre** daquele cliente, as **capturas de rede** dos chamados e as **plantas** (imagem e pontos, no aparelho e na nuvem), porque a planta de uma casa ou empresa mostra o interior do local e a posição das câmeras. Além disso, "Eliminar dados pessoais" anonimiza nome, contato, endereços dos locais, legendas de fotos e anotações das etapas. Fica **bloqueada enquanto houver projeto aprovado/em execução** (o serviço ainda está sendo prestado).
 
 ## Segurança
 - Supabase: RLS em todas as tabelas, por organização (`organizacao_id`) e papel (`membros`); visitante sem login não acessa nada; fotos em bucket **privado** com pasta por organização; trilha de auditoria só acrescenta (trigger impede alteração/remoção); versões emitidas do documento são imutáveis. Testado com `npm run test:banco`.

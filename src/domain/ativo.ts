@@ -7,6 +7,13 @@ export const NOMES_STATUS_ATIVO: Record<StatusAtivo, string> = { ativo: "Em uso"
 
 export interface EventoAtivo { quando: string; evento: string }
 
+/** Como a Elitech acessa o equipamento de fora. Só o identificador público: senha e chave privada vão no cofre. */
+export type TipoAcesso = "tailscale" | "headscale" | "wireguard" | "rustdesk" | "outro";
+export const NOMES_ACESSO: Record<TipoAcesso, string> = {
+  tailscale: "Tailscale", headscale: "Headscale (Tailscale próprio)", wireguard: "WireGuard", rustdesk: "RustDesk", outro: "Outro",
+};
+export interface AcessoRemoto { tipo: TipoAcesso; identificador: string }
+
 export interface Ativo {
   id: string;
   organizacaoId: string;
@@ -23,6 +30,9 @@ export interface Ativo {
   mac: string;
   ip: string;
   firmware: string;
+  /** VLAN do equipamento (1 a 4094), para conferir com o plano de endereçamento. */
+  vlan?: number;
+  acesso?: AcessoRemoto;
   instaladoEm?: string; // AAAA-MM-DD
   garantiaAte?: string; // AAAA-MM-DD
   status: StatusAtivo;
@@ -32,7 +42,11 @@ export interface Ativo {
   atualizadoEm: string;
 }
 
-export type DadosAtivo = Partial<Pick<Ativo, "fabricante" | "modelo" | "numeroSerie" | "mac" | "ip" | "firmware" | "instaladoEm" | "garantiaAte" | "observacoes" | "projetoId" | "noId">> &
+export type DadosAtivo = Partial<Pick<Ativo, "fabricante" | "modelo" | "numeroSerie" | "mac" | "ip" | "firmware" | "instaladoEm" | "garantiaAte" | "observacoes" | "projetoId" | "noId">> & {
+  /** null apaga. */
+  vlan?: number | null;
+  acesso?: AcessoRemoto | null;
+} &
   Pick<Ativo, "tipo" | "nome" | "clienteId" | "localId">;
 
 const MAC = /^([0-9A-F]{2}[:-]){5}[0-9A-F]{2}$/i;
@@ -47,6 +61,31 @@ function validar(d: Partial<DadosAtivo>): void {
   if (d.mac) exigir(MAC.test(d.mac.trim()), "ATIVO_MAC", "MAC inválido (ex.: AA:BB:CC:DD:EE:FF).");
   if (d.ip) exigir(IPV4.test(d.ip.trim()), "ATIVO_IP", "IP inválido (ex.: 192.168.0.10).");
   for (const data of [d.instaladoEm, d.garantiaAte]) if (data) exigir(DATA.test(data), "ATIVO_DATA", "Data inválida.");
+  if (d.vlan !== undefined && d.vlan !== null) exigir(vlanValida(d.vlan), "ATIVO_VLAN", "VLAN vai de 1 a 4094.");
+  if (d.acesso) validarAcesso(d.acesso);
+}
+
+export const vlanValida = (v: number) => Number.isInteger(v) && v >= 1 && v <= 4094;
+
+/** Chave do WireGuard (32 bytes em base64) ou texto com cara de senha: recusa e manda para o cofre. */
+const PARECE_CHAVE = /^[A-Za-z0-9+/]{42,43}=$/;
+function validarAcesso(a: AcessoRemoto) {
+  exigir(a.tipo in NOMES_ACESSO, "ATIVO_ACESSO", "Tipo de acesso desconhecido.");
+  const id = a.identificador.trim();
+  exigir(id.length > 0 && id.length <= 100, "ATIVO_ACESSO", "Informe o identificador (nome do nó, ID do RustDesk ou IP da VPN).");
+  exigir(!PARECE_CHAVE.test(id) && !/senha|password|privatekey|private key/i.test(id), "ATIVO_ACESSO_SEGREDO",
+    "Isto parece uma chave ou senha. Guarde no cofre; aqui vai só o identificador.");
+}
+
+const acessoLimpo = (a: AcessoRemoto): AcessoRemoto => ({ tipo: a.tipo, identificador: a.identificador.trim() });
+/** Aplica VLAN e acesso: undefined mantém, null apaga. */
+function camposDeRede(a: Partial<Ativo>, d: Partial<DadosAtivo>): Partial<Ativo> {
+  const r: Partial<Ativo> = { ...a };
+  if (d.vlan === null) delete r.vlan;
+  else if (d.vlan !== undefined) r.vlan = d.vlan;
+  if (d.acesso === null) delete r.acesso;
+  else if (d.acesso !== undefined) r.acesso = acessoLimpo(d.acesso);
+  return r;
 }
 
 const limpar = (d: Partial<DadosAtivo>) => ({
@@ -68,7 +107,7 @@ export function proximoCodigo(existentes: string[]): string {
 export function criarAtivo(d: DadosAtivo, ids: { id: string; organizacaoId: string; codigo: string }, agora: Date): Ativo {
   validar(d);
   const quando = agora.toISOString();
-  return {
+  return camposDeRede({
     ...ids,
     clienteId: d.clienteId,
     localId: d.localId,
@@ -84,14 +123,14 @@ export function criarAtivo(d: DadosAtivo, ids: { id: string; organizacaoId: stri
     historico: [{ quando, evento: "Cadastrado" }],
     criadoEm: quando,
     atualizadoEm: quando,
-  };
+  }, d) as Ativo;
 }
 
 export function editarAtivo(a: Ativo, d: Partial<Omit<DadosAtivo, "clienteId">>, agora: Date): Ativo {
   validar(d);
   const quando = agora.toISOString();
   const { instaladoEm, garantiaAte, localId, tipo } = d;
-  return {
+  return camposDeRede({
     ...a,
     ...limpar(d),
     ...(tipo ? { tipo } : {}),
@@ -100,7 +139,7 @@ export function editarAtivo(a: Ativo, d: Partial<Omit<DadosAtivo, "clienteId">>,
     ...(garantiaAte !== undefined ? { garantiaAte: garantiaAte || undefined } : {}),
     historico: [...a.historico, { quando, evento: "Dados atualizados" }],
     atualizadoEm: quando,
-  };
+  }, d) as Ativo;
 }
 
 export function mudarStatus(a: Ativo, status: StatusAtivo, motivo: string, agora: Date): Ativo {
@@ -166,5 +205,95 @@ export function inventarioCsv(ativos: Ativo[], nomeDoLocal: (id: string) => stri
     [a.codigo, a.nome, TIPOS_NO[a.tipo].nome, a.fabricante, a.modelo, a.numeroSerie, nomeDoLocal(a.localId), NOMES_STATUS_ATIVO[a.status], a.instaladoEm ?? "", a.garantiaAte ?? "", a.mac, a.ip, a.observacoes]
       .map(campoCsv).join(","),
   );
+  return [cab.join(","), ...linhas].join("\r\n") + "\r\n";
+}
+
+// ---------- Fing (fase 10) ----------
+
+const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+const COLUNAS_IP = ["ip", "ip address", "ipaddress", "endereco ip", "address", "ipv4"];
+const COLUNAS_MAC = ["mac", "mac address", "macaddress", "hardware address", "hardwareaddress", "endereco mac"];
+const COLUNAS_FABRICANTE = ["vendor", "make", "brand", "manufacturer", "fabricante", "marca"];
+
+/** Divide uma linha de CSV respeitando aspas. */
+function celulas(linha: string, sep: string): string[] {
+  const saida: string[] = [];
+  let atual = "";
+  let aspas = false;
+  for (let i = 0; i < linha.length; i++) {
+    const c = linha[i];
+    if (c === '"' && aspas && linha[i + 1] === '"') { atual += '"'; i++; }
+    else if (c === '"') aspas = !aspas;
+    else if (c === sep && !aspas) { saida.push(atual); atual = ""; }
+    else atual += c;
+  }
+  saida.push(atual);
+  return saida.map((x) => x.trim());
+}
+
+const hostValido = (ip: string, mac: string, fabricante: string): HostDescoberto | undefined => {
+  if (!IPV4.test(ip.trim())) return undefined;
+  const m = mac.trim();
+  return { ip: ip.trim(), mac: MAC.test(m) ? normalizarMac(m) : "", fabricante: fabricante.trim() };
+};
+
+/**
+ * Exportação do Fing (CSV ou JSON). Só IP, MAC e fabricante: o nome do aparelho é DESCARTADO,
+ * pelo mesmo motivo do Nmap (costuma ter nome de pessoa). As colunas são reconhecidas pelo nome.
+ */
+export function lerFing(texto: string): HostDescoberto[] {
+  const t = texto.replace(/^﻿/, "").trim();
+  if (t.startsWith("[") || t.startsWith("{")) {
+    let dados: unknown;
+    try { dados = JSON.parse(t); } catch { exigir(false, "FING_INVALIDO", "JSON do Fing ilegível."); }
+    const lista = Array.isArray(dados) ? dados : ((dados as Record<string, unknown>).devices ?? (dados as Record<string, unknown>).hosts);
+    exigir(Array.isArray(lista), "FING_INVALIDO", "Não achei a lista de aparelhos neste JSON do Fing.");
+    const campo = (o: Record<string, unknown>, nomes: string[]) => {
+      const k = Object.keys(o).find((x) => nomes.includes(semAcento(x).replace(/[_-]/g, " ").replace(/\s+/g, " ")) || nomes.includes(semAcento(x)));
+      return k ? String(o[k] ?? "") : "";
+    };
+    return (lista as Record<string, unknown>[])
+      .map((o) => hostValido(campo(o, COLUNAS_IP), campo(o, COLUNAS_MAC), campo(o, COLUNAS_FABRICANTE)))
+      .filter((h): h is HostDescoberto => !!h);
+  }
+  const linhas = t.split(/\r?\n/).filter((l) => l.trim());
+  exigir(linhas.length > 0, "FING_INVALIDO", "Arquivo vazio.");
+  const sep = (linhas[0].match(/;/g)?.length ?? 0) > (linhas[0].match(/,/g)?.length ?? 0) ? ";" : ",";
+  const cab = celulas(linhas[0], sep).map(semAcento);
+  const iIp = cab.findIndex((c) => COLUNAS_IP.includes(c));
+  exigir(iIp >= 0, "FING_INVALIDO", "Não achei a coluna de IP. Exporte do Fing em CSV com o cabeçalho.");
+  const iMac = cab.findIndex((c) => COLUNAS_MAC.includes(c));
+  const iFab = cab.findIndex((c) => COLUNAS_FABRICANTE.includes(c));
+  return linhas.slice(1)
+    .map((l) => celulas(l, sep))
+    .map((c) => hostValido(c[iIp] ?? "", iMac >= 0 ? c[iMac] ?? "" : "", iFab >= 0 ? c[iFab] ?? "" : ""))
+    .filter((h): h is HostDescoberto => !!h);
+}
+
+/** Reconhece o arquivo: XML do Nmap ou exportação do Fing. */
+export const lerVarredura = (texto: string): { origem: "Nmap" | "Fing"; hosts: HostDescoberto[] } =>
+  /<nmaprun[\s>]/.test(texto) ? { origem: "Nmap", hosts: lerNmapXml(texto) } : { origem: "Fing", hosts: lerFing(texto) };
+
+// ---------- NetBox (fase 10) ----------
+
+const STATUS_NETBOX: Record<StatusAtivo, string> = { ativo: "active", manutencao: "offline", substituido: "inventory", descartado: "decommissioning" };
+
+/**
+ * CSV para o importador do NetBox (Devices → Import). Antes de importar, o NetBox precisa ter
+ * os fabricantes, tipos de aparelho (modelo), funções (role) e sites (local) com os mesmos nomes.
+ */
+export function netboxDispositivosCsv(ativos: Ativo[], nomeDoLocal: (id: string) => string): string {
+  const cab = ["name", "role", "manufacturer", "device_type", "site", "status", "serial", "asset_tag", "description"];
+  const linhas = ativos.map((a) =>
+    [a.nome, TIPOS_NO[a.tipo].nome, a.fabricante || "Genérico", a.modelo || TIPOS_NO[a.tipo].nome, nomeDoLocal(a.localId), STATUS_NETBOX[a.status], a.numeroSerie, a.codigo, a.observacoes]
+      .map(campoCsv).join(","),
+  );
+  return [cab.join(","), ...linhas].join("\r\n") + "\r\n";
+}
+
+/** CSV de endereços IP (IPAM → IP Addresses → Import). O prefixo vem do plano de endereçamento; sem plano, /32. */
+export function netboxIpsCsv(ativos: Ativo[], prefixo: (ip: string) => number | undefined): string {
+  const cab = ["address", "status", "description"];
+  const linhas = ativos.filter((a) => a.ip).map((a) => [`${a.ip}/${prefixo(a.ip) ?? 32}`, "active", `${a.codigo} ${a.nome}`].map(campoCsv).join(","));
   return [cab.join(","), ...linhas].join("\r\n") + "\r\n";
 }

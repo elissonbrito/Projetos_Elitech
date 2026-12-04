@@ -1,5 +1,6 @@
 import { jsPDF } from "jspdf";
 import { NOMES_TIPO_ITEM, documentoDaVersao, type Projeto } from "../domain/projeto";
+import { normasDeReferencia } from "../domain/normas";
 import { aplicarPapelTimbrado, cor, CORES, LARGURA, LIMITE_CONTEUDO, MARGEM, TOPO_CONTEUDO } from "./papel";
 
 export interface DadosProposta {
@@ -109,6 +110,13 @@ export function gerarPropostaPdf(d: DadosProposta): ArrayBuffer {
         etapas.map((e) => e.nome + (e.previstaInicio ? ` (${dataBR(e.previstaInicio)}${e.previstaFim && e.previstaFim !== e.previstaInicio ? ` a ${dataBR(e.previstaFim)}` : ""})` : "")).join(" > "),
       9,
     );
+  }
+
+  const normas = normasDeReferencia([...new Set(d.projeto.etapas.map((e) => e.frente))]);
+  if (normas.length > 0 || documento.responsavelTecnico) {
+    titulo("Normas e responsabilidade técnica");
+    if (normas.length > 0) paragrafo(`Normas de referência: ${normas.join("; ")}.`, 9);
+    if (documento.responsavelTecnico) paragrafo(`Responsável técnico: ${documento.responsavelTecnico}`, 9);
   }
 
   if (d.fotos.length > 0) {

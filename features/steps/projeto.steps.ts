@@ -1,3 +1,4 @@
+import { normasDeReferencia } from "../../src/domain/normas";
 import assert from "node:assert/strict";
 import { Given, Then, When } from "@cucumber/cucumber";
 import { documentoDaVersao } from "../../src/domain/projeto";
@@ -94,4 +95,22 @@ When("concluo todas as etapas do projeto", async function (this: Mundo) {
 
 When("cancelo o projeto com o motivo {string}", async function (this: Mundo, motivo: string) {
   await this.tentar(() => this.servicos.projetos.cancelar(this.projetoId, motivo));
+});
+
+When("defino o responsável técnico {string}", async function (this: Mundo, texto: string) {
+  await this.tentar(() => this.servicos.projetos.definirResponsavelTecnico(this.projetoId, texto));
+});
+
+Then("o documento versão {int} deve ter o responsável técnico {string}", async function (this: Mundo, versao: number, texto: string) {
+  assert.equal(documentoDaVersao(await this.projeto(), versao)?.responsavelTecnico, texto);
+});
+
+let normasCalculadas: string[] = [];
+Then("as normas de {string} e {string} devem incluir {string} e {string}", function (f1: string, f2: string, n1: string, n2: string) {
+  normasCalculadas = normasDeReferencia([f1, f2]);
+  assert.ok(normasCalculadas.includes(n1) && normasCalculadas.includes(n2), JSON.stringify(normasCalculadas));
+});
+
+Then("a norma {string} deve aparecer uma vez só", function (n: string) {
+  assert.equal(normasCalculadas.filter((x) => x === n).length, 1);
 });

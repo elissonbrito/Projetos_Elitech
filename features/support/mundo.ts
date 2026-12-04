@@ -30,7 +30,7 @@ function comFalhaOpcional(repos: Repositorios, falhando: () => boolean): Reposit
     },
     remover: (id) => r.remover(id),
   });
-  return { clientes: envolver(repos.clientes), locais: envolver(repos.locais), projetos: envolver(repos.projetos), auditoria: envolver(repos.auditoria), ativos: envolver(repos.ativos), cofre: envolver(repos.cofre), chamados: envolver(repos.chamados), planos: envolver(repos.planos), monitores: envolver(repos.monitores) };
+  return { clientes: envolver(repos.clientes), locais: envolver(repos.locais), projetos: envolver(repos.projetos), auditoria: envolver(repos.auditoria), ativos: envolver(repos.ativos), cofre: envolver(repos.cofre), chamados: envolver(repos.chamados), planos: envolver(repos.planos), monitores: envolver(repos.monitores), catalogo: envolver(repos.catalogo) };
 }
 
 export class Mundo extends World {

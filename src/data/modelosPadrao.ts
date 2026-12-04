@@ -28,17 +28,25 @@ export const MODELOS_PADRAO: ModeloServico[] = [
           "Entender com o responsável o que precisa ser monitorado",
           "Medir distâncias e caminhos do cabo",
           "Verificar pontos de energia e local do gravador",
+          "Conferir tomada com terra, circuito do gravador e DPS (NBR 5410)",
           "Fotografar os locais das câmeras e do gravador",
         ),
-        ...opcionais("Verificar internet disponível para acesso remoto"),
+        ...opcionais(
+          "Verificar internet disponível para acesso remoto",
+          "Trabalho em altura ou no quadro elétrico? Registrar EPI e cuidados (NR-35 / NR-10)",
+        ),
       ]),
       etapa("planta", "Planta e projeto", "levantamento", false, [
         ...obrigatorios("Marcar posição e ângulo de cada câmera", "Definir dias de gravação"),
-        ...opcionais("Conferir nitidez necessária (detectar, reconhecer, identificar)"),
+        ...opcionais("Registrar o nível DORI combinado para cada câmera (detectar, observar, reconhecer, identificar)"),
       ]),
       etapa("instalacao", "Instalação", "execucao", true, [
-        ...obrigatorios("Passar e identificar os cabos", "Fixar câmeras e gravador", "Conectar e alimentar os equipamentos"),
-        ...opcionais("Organizar o rack/caixa do gravador"),
+        ...obrigatorios(
+          "Passar cabos separados da energia e identificar nas duas pontas (TIA-606)",
+          "Fixar câmeras e gravador",
+          "Conectar e alimentar os equipamentos",
+        ),
+        ...opcionais("Organizar o rack/caixa do gravador", "Câmeras externas: DPS no cabo e suporte aterrado (NBR 5419)"),
       ]),
       etapa("configuracao", "Configuração", "execucao", false, [
         ...obrigatorios("Trocar senhas padrão (guardar no cofre)", "Atualizar firmware", "Configurar gravação e data/hora"),
@@ -62,17 +70,24 @@ export const MODELOS_PADRAO: ModeloServico[] = [
     etapas: [
       etapa("levantamento", "Levantamento", "levantamento", true, [
         ...obrigatorios("Mapear pontos de rede e de Wi-Fi necessários", "Medir caminhos do cabo", "Fotografar o local do rack"),
-        ...opcionais("Registrar provedor e plano de internet"),
+        ...obrigatorios("Conferir tomada com terra, circuito do rack e DPS (NBR 5410)"),
+        ...opcionais(
+          "Registrar provedor e plano de internet",
+          "Trabalho em altura ou no quadro elétrico? Registrar EPI e cuidados (NR-35 / NR-10)",
+        ),
       ]),
       etapa("projeto-logico", "Projeto lógico", "levantamento", false, [
         ...obrigatorios("Definir faixas de IP e VLANs", "Definir posição dos pontos de acesso Wi-Fi"),
       ]),
       etapa("cabeamento", "Cabeamento", "execucao", true, [
-        ...obrigatorios("Passar e identificar os cabos", "Crimpar/conectorizar e organizar o rack"),
+        ...obrigatorios(
+          "Passar cabos separados da energia e identificar nas duas pontas (TIA-606)",
+          "Crimpar/conectorizar no mesmo padrão (T568A ou B) e organizar o rack",
+        ),
       ]),
       etapa("certificacao", "Certificação e testes", "execucao", false, [
-        ...obrigatorios("Testar continuidade de todos os pontos", "Medir velocidade nos pontos principais"),
-        ...opcionais("Anexar resultado do iperf3"),
+        ...obrigatorios("Testar todos os pontos (mapa de fios e comprimento até 90 m)", "Medir velocidade nos pontos principais"),
+        ...opcionais("Anexar resultado do iperf3", "Anexar laudo de certificação, se prometido na proposta"),
       ]),
       etapa("configuracao", "Configuração", "execucao", false, [
         ...obrigatorios("Trocar senhas padrão (guardar no cofre)", "Configurar Wi-Fi e rede de visitantes"),
@@ -88,10 +103,17 @@ export const MODELOS_PADRAO: ModeloServico[] = [
     frente: "Portão e alarme",
     descricao: "Motores de portão, central de alarme, sensores e controle de acesso",
     etapas: [
-      etapa("visita", "Visita técnica", "levantamento", true, obrigatorios("Medir portão e verificar estrutura", "Mapear áreas de sensores")),
+      etapa("visita", "Visita técnica", "levantamento", true, [
+        ...obrigatorios("Medir portão e verificar estrutura", "Mapear áreas de sensores"),
+        ...opcionais("Trabalho em altura ou no quadro elétrico? Registrar EPI e cuidados (NR-35 / NR-10)"),
+      ]),
       etapa("instalacao", "Instalação", "execucao", true, obrigatorios("Fixar e alimentar os equipamentos", "Ajustar fins de curso/sensores")),
       etapa("programacao", "Programação", "execucao", false, obrigatorios("Cadastrar controles/usuários", "Trocar senhas padrão (guardar no cofre)")),
-      etapa("testes", "Testes", "execucao", true, obrigatorios("Testar abertura, fechamento e antiesmagamento", "Testar disparo e comunicação")),
+      etapa("testes", "Testes", "execucao", true, obrigatorios(
+        "Testar abertura e fechamento",
+        "Testar fotocélula e reversão por obstáculo (antiesmagamento)",
+        "Testar disparo e comunicação",
+      )),
       entregaPadrao(),
     ],
   },

@@ -148,7 +148,8 @@ function AbaItens({ projeto: p }: { projeto: Projeto }) {
   const [novo, setNovo] = useState(vazio);
   const [busca, setBusca] = useState("");
   const editavel = ["levantamento", "aguardando_aprovacao", "recusado"].includes(p.status);
-  const achados = busca.trim().length >= 2 ? buscarNoCatalogo(CATALOGO_SUGERIDO, busca).slice(0, 6) : [];
+  const importados = useCarregar(() => servicos.catalogo.listar(), []);
+  const achados = busca.trim().length >= 2 ? buscarNoCatalogo([...(importados ?? []), ...CATALOGO_SUGERIDO], busca).slice(0, 6) : [];
   const usar = (i: ItemCatalogo) => {
     setNovo({ ...novo, tipo: i.tipoItem, unidade: i.unidade, descricao: descricaoDoItem(i), fabricante: i.fabricante, codigo: i.codigo || i.modelo });
     setBusca("");
@@ -254,6 +255,7 @@ function AbaDocumentos(p: { projeto: Projeto; nomeCliente: string; nomeLocal: st
   const { servicos, avisar } = useSessao();
   const executar = useExecutar();
   const [escopo, setEscopo] = useState(p.projeto.escopo);
+  const [responsavel, setResponsavel] = useState(p.projeto.responsavelTecnico ?? "");
   const projeto = p.projeto;
   const editavel = ["levantamento", "aguardando_aprovacao", "recusado"].includes(projeto.status);
   const aceites = useCarregar(() => servicos.portal.aceites(projeto.id).catch(() => []), [projeto.id]);
@@ -285,6 +287,14 @@ function AbaDocumentos(p: { projeto: Projeto; nomeCliente: string; nomeLocal: st
         </Campo>
         {editavel && escopo !== projeto.escopo && (
           <button className="botao secundario" onClick={() => executar(() => servicos.projetos.definirEscopo(projeto.id, escopo), "Escopo salvo.")}>Salvar escopo</button>
+        )}
+        <Campo rotulo="Responsável técnico (opcional)" dica="Nome e registro CREA/CFT. Sai na proposta a partir da próxima versão.">
+          <input value={responsavel} maxLength={120} disabled={!editavel} onChange={(e) => setResponsavel(e.target.value)} />
+        </Campo>
+        {editavel && responsavel.trim() !== (projeto.responsavelTecnico ?? "") && (
+          <button className="botao secundario" onClick={() => executar(() => servicos.projetos.definirResponsavelTecnico(projeto.id, responsavel), "Responsável técnico salvo.")}>
+            Salvar responsável técnico
+          </button>
         )}
       </section>
       {editavel && (

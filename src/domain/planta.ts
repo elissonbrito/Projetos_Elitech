@@ -25,10 +25,12 @@ export const MAX_PLANTAS = 10;
 
 const dentro = (c: Coordenada) => c.x >= 0 && c.x <= 1 && c.y >= 0 && c.y <= 1;
 
-export function novaPlanta(d: Omit<Planta, "pontos" | "enviada" | "criadaEm" | "metrosPorPixel">, quantasJa: number, agora: Date): Planta {
+export function novaPlanta(d: Omit<Planta, "pontos" | "enviada" | "criadaEm" | "metrosPorPixel"> & { metrosPorPixel?: number }, quantasJa: number, agora: Date): Planta {
   exigir(quantasJa < MAX_PLANTAS, "PLANTA_LIMITE", `No máximo ${MAX_PLANTAS} plantas por projeto.`);
   exigir(d.largura > 0 && d.altura > 0 && d.tipoMime.startsWith("image/"), "PLANTA_INVALIDA", "A planta precisa ser uma imagem.");
-  return { ...d, nome: d.nome.trim() || "Planta", pontos: [], enviada: false, criadaEm: agora.toISOString() };
+  if (d.metrosPorPixel !== undefined) exigir(Number.isFinite(d.metrosPorPixel) && d.metrosPorPixel > 0, "ESCALA_INVALIDA", "Escala do desenho inválida.");
+  const { metrosPorPixel, ...resto } = d;
+  return { ...resto, ...(metrosPorPixel ? { metrosPorPixel } : {}), nome: d.nome.trim() || "Planta", pontos: [], enviada: false, criadaEm: agora.toISOString() };
 }
 
 /** Distância em pixels da imagem entre duas coordenadas fracionárias. */

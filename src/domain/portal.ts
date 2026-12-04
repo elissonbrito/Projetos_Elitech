@@ -3,7 +3,7 @@ import type { Nivel } from "./chamado";
 /** O que o cliente vê no portal (o banco já devolve filtrado: sem anotações, fotos, IP/MAC, notas internas, cofre). */
 export interface EtapaPortal { frente: string; nome: string; fase: string; status: string; previstaInicio?: string; previstaFim?: string; concluidaEm?: string }
 export interface DocumentoPortal {
-  versao: number; emitidoEm: string; hash: string; escopo: string;
+  versao: number; emitidoEm: string; hash: string; escopo: string; responsavelTecnico?: string | null;
   itens: { tipo: string; descricao: string; fabricante: string; codigo: string; unidade: string; quantidade: number }[];
 }
 export interface ProjetoPortal {

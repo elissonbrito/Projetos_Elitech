@@ -80,3 +80,4 @@ Dependências: `ui → application → domain`; `infra → application/domain`. 
 | 7 | Chamados com prioridade e SLA, preventivas periódicas, iperf3 | **pronta** (ver `docs/fases/fase-7.md`) |
 | 8 | Monitoramento (Uptime Kuma + agente), chamado automático na queda | **pronta** (ver `docs/fases/fase-8.md` e `docs/monitoramento.md`) |
 | 9 | Portal do cliente (projetos, equipamentos, chamados, pedido de atendimento e aceite da proposta) | **pronta** (ver `docs/fases/fase-9.md`) |
+| 10 | O que faltava do REA: planta DXF, plano de IP/VLAN, abrir .drawio, Fing, NetBox, GLPI, captura do Wireshark cifrada, acesso remoto no ativo, TB real do HD | **pronta** (ver `docs/fases/fase-10.md`) |

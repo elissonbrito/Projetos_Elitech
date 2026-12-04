@@ -61,3 +61,19 @@ Funcionalidade: Trabalho offline em campo
     Quando a internet volta e sincronizo
     Então a nuvem deve ter 2 versões do documento
     E a versão 1 na nuvem deve ser a que foi emitida na nuvem
+
+  Cenário: Foto apagada no aparelho também sai da nuvem
+    Dado que anexei uma foto "Fachada" à etapa "Visita técnica"
+    E que sincronizei com a nuvem
+    Quando apago a foto "Fachada" da etapa "Visita técnica"
+    E sincronizo
+    Então a nuvem não deve guardar mais nenhum arquivo
+
+  Cenário: Captura de chamado sobe cifrada sem mexer em projeto
+    Dado que existe o chamado "Rede lenta" com uma captura anexada
+    Quando sincronizo
+    Então não deve haver pendências de sincronização
+    E a nuvem deve guardar 1 arquivo de captura
+
+  Cenário: Arquivo feito em outro aparelho é buscado na nuvem
+    Então um arquivo que só está na nuvem é baixado e guardado no aparelho

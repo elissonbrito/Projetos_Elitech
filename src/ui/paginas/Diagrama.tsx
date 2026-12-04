@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   addEdge, Background, Controls, Handle, Position, ReactFlow, useEdgesState, useNodesState,
   type Connection, type Edge, type Node, type NodeProps, type ReactFlowInstance,
@@ -7,6 +7,8 @@ import "@xyflow/react/dist/style.css";
 import { conferirDiagrama, TIPOS_LIGACAO, TIPOS_NO, type Diagrama, type TipoLigacao, type TipoNo } from "../../domain/diagrama";
 import { baixarArquivo } from "../../infra/foto";
 import { Cabecalho, Campo } from "../componentes";
+import type { Projeto } from "../../domain/projeto";
+import type { RedeIp } from "../../domain/redes";
 import { useCarregar, useExecutar, useSessao } from "../contexto";
 
 type DadosNo = { tipo: TipoNo; rotulo: string; portas?: number };
@@ -44,6 +46,7 @@ export function PaginaDiagrama({ projetoId }: { projetoId: string }) {
   const [sujo, setSujo] = useState(false);
   const [novoTipo, setNovoTipo] = useState<TipoNo>("camera");
   const [vista, setVista] = useState<ReactFlowInstance<Node<DadosNo>, Edge<DadosLig>>>();
+  const entradaDrawio = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!projeto) return;
     const f = paraFlow(projeto.diagrama ?? { nos: [], ligacoes: [] });
@@ -152,9 +155,65 @@ export function PaginaDiagrama({ projetoId }: { projetoId: string }) {
             const xml = await executar(() => servicos.exportacoes.drawio(projetoId));
             if (xml) baixarArquivo(`diagrama-${projeto.numero}.drawio`, xml, "application/xml");
           }}>Baixar para o draw.io</button>
+          <input ref={entradaDrawio} type="file" accept=".drawio,.xml,application/xml,text/xml" hidden data-testid="entrada-drawio" onChange={async (e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (!f) return;
+            if (sujo && !(await salvar())) return;
+            const r = await executar(async () => servicos.projetos.importarDrawio(projetoId, await f.text()));
+            if (r) executar(async () => r, `Do draw.io: ${r.aparelhos} aparelho(s) e ${r.ligacoes} ligação(ões)${r.ignorados ? `; ${r.ignorados} elemento(s) ignorado(s) (texto solto ou linha sem ponta)` : ""}. Confira os tipos.`);
+          }} />
+          <button className="botao secundario" onClick={() => entradaDrawio.current?.click()}>Abrir arquivo do draw.io</button>
         </div>
         <p className="dica">No draw.io (app ou diagrams.net) você exporta em PNG/PDF ou abre no Visio. Cabos e conectores gerados aqui substituem a conta da calculadora de cabeamento: use um dos dois.</p>
+        <p className="dica">Ao abrir um .drawio, os aparelhos entram abaixo do desenho atual (nada é apagado). O tipo vem do texto da caixa ("Câmera", "NVR", "Switch PoE"…) e a metragem do texto da linha ("Cat6 35 m").</p>
       </section>
+      <PlanoDeRedes projeto={projeto} />
     </>
+  );
+}
+
+type LinhaRede = { id: string; nome: string; vlan: string; cidr: string; gateway: string };
+const paraLinha = (r: RedeIp): LinhaRede => ({ id: r.id, nome: r.nome, vlan: r.vlan ? String(r.vlan) : "", cidr: r.cidr, gateway: r.gateway });
+
+/** Plano de endereçamento (IP e VLAN) e conferência dos equipamentos do projeto. */
+function PlanoDeRedes({ projeto }: { projeto: Projeto }) {
+  const { servicos } = useSessao();
+  const executar = useExecutar();
+  const inicial = (projeto.redes ?? []).map(paraLinha);
+  const [linhas, setLinhas] = useState<LinhaRede[]>(inicial);
+  useEffect(() => setLinhas((projeto.redes ?? []).map(paraLinha)), [projeto]);
+  const conferencia = useCarregar(() => servicos.projetos.conferirEnderecamento(projeto.id).catch(() => []), [projeto.id]);
+  const mudou = JSON.stringify(linhas) !== JSON.stringify(inicial);
+  const alterar = (i: number, d: Partial<LinhaRede>) => setLinhas(linhas.map((l, k) => (k === i ? { ...l, ...d } : l)));
+  return (
+    <section className="cartao">
+      <h2>Endereçamento (IP e VLAN)</h2>
+      {linhas.length === 0 && <p className="secundario">Nenhuma rede. Ex.: Câmeras · VLAN 20 · 192.168.20.0/24 · gateway 192.168.20.1.</p>}
+      {linhas.map((l, i) => (
+        <div key={i} className="caixa-acao">
+          <div className="grade-2">
+            <Campo rotulo="Nome"><input value={l.nome} onChange={(e) => alterar(i, { nome: e.target.value })} placeholder="Câmeras" /></Campo>
+            <Campo rotulo="VLAN"><input inputMode="numeric" value={l.vlan} onChange={(e) => alterar(i, { vlan: e.target.value.replace(/\D/g, "") })} placeholder="20" /></Campo>
+            <Campo rotulo="Faixa (CIDR)"><input value={l.cidr} onChange={(e) => alterar(i, { cidr: e.target.value })} placeholder="192.168.20.0/24" /></Campo>
+            <Campo rotulo="Gateway"><input value={l.gateway} onChange={(e) => alterar(i, { gateway: e.target.value })} placeholder="192.168.20.1" /></Campo>
+          </div>
+          <button className="botao-link perigo-texto" onClick={() => setLinhas(linhas.filter((_, k) => k !== i))}>Remover rede</button>
+        </div>
+      ))}
+      <div className="linha-botoes">
+        <button className="botao secundario" onClick={() => setLinhas([...linhas, { id: "", nome: "", vlan: "", cidr: "", gateway: "" }])}>+ Rede</button>
+        {mudou && (
+          <button className="botao" onClick={() => executar(() => servicos.projetos.salvarRedes(projeto.id, linhas.map((l) => ({
+            id: l.id, nome: l.nome, ...(l.vlan ? { vlan: Number(l.vlan) } : {}), cidr: l.cidr, gateway: l.gateway,
+          }))), "Plano de endereçamento salvo.")}>Salvar redes</button>
+        )}
+      </div>
+      <h3>Conferência dos equipamentos</h3>
+      {!conferencia ? null : conferencia.length === 0
+        ? <p className="secundario">IPs e VLANs dos ativos do projeto conferem com o plano.</p>
+        : conferencia.map((a) => <p key={a} className="aviso-inline">{a}</p>)}
+      <p className="dica">A conferência usa o IP e a VLAN de cada ativo do projeto (tela Ativos).</p>
+    </section>
   );
 }

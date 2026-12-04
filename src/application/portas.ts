@@ -1,4 +1,5 @@
 import type { Ativo } from "../domain/ativo";
+import type { ItemCatalogoImportado } from "../domain/catalogo";
 import type { RegistroCofre } from "../domain/cofre";
 import type { Chamado, PlanoManutencao } from "../domain/chamado";
 import type { Leitura, Monitor } from "../domain/monitoramento";
@@ -27,10 +28,12 @@ export interface Repositorios {
   chamados: Repositorio<Chamado>;
   planos: Repositorio<PlanoManutencao>;
   monitores: Repositorio<Monitor>;
+  /** Modelos importados da biblioteca do NetBox (fase 10). */
+  catalogo: Repositorio<ItemCatalogoImportado>;
 }
 
 export type NomeColecao = keyof Repositorios;
-export const COLECOES: NomeColecao[] = ["clientes", "locais", "projetos", "ativos", "cofre", "chamados", "planos", "monitores", "auditoria"];
+export const COLECOES: NomeColecao[] = ["clientes", "locais", "projetos", "ativos", "cofre", "chamados", "planos", "monitores", "catalogo", "auditoria"];
 
 /** Arquivos binários (fotos). No aparelho: IndexedDB. Na nuvem: Storage privado. */
 export interface ArmazenamentoArquivos {
@@ -111,7 +114,7 @@ export interface Dependencias {
 /** Alteração feita no aparelho que ainda precisa ir para a nuvem. */
 export interface Pendencia {
   id: string;
-  tipo: "salvar" | "remover" | "foto";
+  tipo: "salvar" | "remover" | "foto" | "remover_arquivo";
   colecao: NomeColecao;
   entidadeId: string;
   /** Só para fotos. */

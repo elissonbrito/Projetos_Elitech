@@ -1,5 +1,5 @@
 import { MODELOS_PADRAO } from "./data/modelosPadrao";
-import { comRegistroDeArquivos, comRegistroDePendencias } from "./application/pendencias";
+import { comLeituraDaNuvem, comRegistroDeArquivos, comRegistroDePendencias } from "./application/pendencias";
 import { criarServicos, type Servicos } from "./application/servicos";
 import { criarSincronizador, type Sincronizador } from "./application/sincronizacao";
 import type { Contexto } from "./application/portas";
@@ -37,13 +37,14 @@ export async function montarSessao(contexto: Contexto): Promise<Sessao> {
     return { servicos: criarServicos({ repos: local, arquivos: arquivosLocais, modelos: MODELOS_PADRAO, contexto, relogio, gerarId, consultaCnpj }), sincronizador: null };
   }
   const pendencias = pendenciasIndexedDb(db, contexto.organizacaoId);
+  const arquivosRemotos = new ArquivosSupabase(supabase);
   const servicos = criarServicos({
     consultaCnpj,
     fonteLeituras: criarFonteLeiturasSupabase(supabase, contexto.organizacaoId),
     agentes: criarAgentesSupabase(supabase, contexto.organizacaoId),
     portal: criarPortalEquipeSupabase(supabase, contexto.organizacaoId),
     repos: comRegistroDePendencias(local, pendencias, relogio),
-    arquivos: comRegistroDeArquivos(arquivosLocais, pendencias, relogio),
+    arquivos: comLeituraDaNuvem(comRegistroDeArquivos(arquivosLocais, pendencias, relogio), arquivosLocais, arquivosRemotos, () => navigator.onLine),
     modelos: MODELOS_PADRAO,
     contexto,
     relogio,
@@ -54,7 +55,7 @@ export async function montarSessao(contexto: Contexto): Promise<Sessao> {
     remoto: criarRepositoriosSupabase(supabase, contexto.organizacaoId),
     pendencias,
     arquivosLocais,
-    arquivosRemotos: new ArquivosSupabase(supabase),
+    arquivosRemotos,
     online: () => navigator.onLine,
   });
   return { servicos, sincronizador };
