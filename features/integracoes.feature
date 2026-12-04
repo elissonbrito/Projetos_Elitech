@@ -105,3 +105,9 @@ Funcionalidade: Troca de arquivos com outras ferramentas (fase 10)
   Cenário: DXF binário é recusado
     Quando tento ler um DXF binário
     Então devo ver o erro "DXF_BINARIO"
+
+  Cenário: draw.io com DVR, câmera analógica e coaxial
+    Quando importo do draw.io o "DVR MHDX 1108" ligado à "Câmera HDCVI portão" por "Coaxial 25 m"
+    Então o aparelho "DVR MHDX 1108" deve ser do tipo "dvr"
+    E o aparelho "Câmera HDCVI portão" deve ser do tipo "camera_analogica"
+    E a ligação até "Câmera HDCVI portão" deve ser "coaxial" com 25 m

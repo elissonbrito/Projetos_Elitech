@@ -4,7 +4,8 @@ import {
   type Connection, type Edge, type Node, type NodeProps, type ReactFlowInstance,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { conferirDiagrama, TIPOS_LIGACAO, TIPOS_NO, type Diagrama, type TipoLigacao, type TipoNo } from "../../domain/diagrama";
+import { metragemEstimada } from "../../domain/planta";
+import { COR_LIGACAO, conferirDiagrama, TIPOS_LIGACAO, TIPOS_NO, type Diagrama, type TipoLigacao, type TipoNo } from "../../domain/diagrama";
 import { baixarArquivo } from "../../infra/foto";
 import { Cabecalho, Campo } from "../componentes";
 import type { Projeto } from "../../domain/projeto";
@@ -28,9 +29,10 @@ function NoAparelho({ data, selected }: NodeProps<Node<DadosNo>>) {
 const TIPOS_DE_NO = { aparelho: NoAparelho };
 
 const rotuloLig = (d: DadosLig) => (d.tipo === "wifi" ? "Wi-Fi" : `${d.metros} m`);
+const estiloLig = (tipo: TipoLigacao) => ({ stroke: COR_LIGACAO[tipo], strokeWidth: 2, ...(tipo === "wifi" ? { strokeDasharray: "6 4" } : {}) });
 const paraFlow = (d: Diagrama): { nos: Node<DadosNo>[]; ligs: Edge<DadosLig>[] } => ({
   nos: d.nos.map((n) => ({ id: n.id, type: "aparelho", position: { x: n.x, y: n.y }, data: { tipo: n.tipo, rotulo: n.rotulo, ...(n.portas ? { portas: n.portas } : {}) } })),
-  ligs: d.ligacoes.map((l) => ({ id: l.id, source: l.origem, target: l.destino, label: rotuloLig(l), data: { tipo: l.tipo, metros: l.metros }, ...(l.tipo === "wifi" ? { style: { strokeDasharray: "6 4" } } : {}) })),
+  ligs: d.ligacoes.map((l) => ({ id: l.id, source: l.origem, target: l.destino, label: rotuloLig(l), data: { tipo: l.tipo, metros: l.metros }, style: estiloLig(l.tipo) })),
 });
 const deFlow = (nos: Node<DadosNo>[], ligs: Edge<DadosLig>[]): Diagrama => ({
   nos: nos.map((n) => ({ id: n.id, tipo: n.data.tipo, rotulo: n.data.rotulo, x: n.position.x, y: n.position.y, ...(n.data.portas ? { portas: n.data.portas } : {}) })),
@@ -38,7 +40,7 @@ const deFlow = (nos: Node<DadosNo>[], ligs: Edge<DadosLig>[]): Diagrama => ({
 });
 
 export function PaginaDiagrama({ projetoId }: { projetoId: string }) {
-  const { servicos } = useSessao();
+  const { servicos, avisar } = useSessao();
   const executar = useExecutar();
   const projeto = useCarregar(() => servicos.projetos.obter(projetoId), [projetoId]);
   const [nos, setNos, aoMudarNos] = useNodesState<Node<DadosNo>>([]);
@@ -67,11 +69,12 @@ export function PaginaDiagrama({ projetoId }: { projetoId: string }) {
   const salvar = () => executar(() => servicos.projetos.salvarDiagrama(projetoId, diagrama), "Diagrama salvo.");
 
   const alterarNo = (d: Partial<DadosNo>) => { setNos((ns) => ns.map((n) => (n.id === noSel!.id ? { ...n, data: { ...n.data, ...d } } : n))); mudou(); };
-  const alterarLig = (d: Partial<DadosLig>) => {
+  const alterarLig = (d: Partial<DadosLig>) => alterarLigacao(ligSel!.id, d);
+  const alterarLigacao = (id: string, d: Partial<DadosLig>) => {
     setLigs((ls) => ls.map((l) => {
-      if (l.id !== ligSel!.id) return l;
+      if (l.id !== id) return l;
       const data = { ...(l.data as DadosLig), ...d };
-      return { ...l, data, label: rotuloLig(data), style: data.tipo === "wifi" ? { strokeDasharray: "6 4" } : {} };
+      return { ...l, data, label: rotuloLig(data), style: estiloLig(data.tipo) };
     }));
     mudou();
   };
@@ -93,7 +96,7 @@ export function PaginaDiagrama({ projetoId }: { projetoId: string }) {
           setTimeout(() => vista?.fitView({ padding: 0.2 }), 50);
         }}>+ Aparelho</button>
       </div>
-      <p className="dica">Arraste do ponto de baixo de um aparelho até outro para ligar. Toque num aparelho ou numa ligação para editar.</p>
+      <p className="dica">Arraste do ponto de baixo de um aparelho até outro para ligar. Toque num aparelho ou numa ligação para editar (no computador, a tecla Delete apaga o selecionado). As metragens ficam na lista abaixo do desenho.</p>
 
       <div className="area-diagrama" data-testid="diagrama">
         <ReactFlow
@@ -103,11 +106,19 @@ export function PaginaDiagrama({ projetoId }: { projetoId: string }) {
           onNodesChange={aoMudarNos}
           onEdgesChange={aoMudarLigs}
           onNodeDragStop={mudou}
-          onConnect={(c: Connection) => { setLigs((ls) => addEdge({ ...c, id: novoId(), label: "10 m", data: { tipo: "utp", metros: 10 } }, ls)); mudou(); }}
+          onConnect={(c: Connection) => {
+            const analogica = nos.some((n) => (n.id === c.source || n.id === c.target) && n.data.tipo === "camera_analogica");
+            const tipo: TipoLigacao = analogica ? "coaxial" : "utp";
+            const metros = metragemEstimada(projeto.plantas, c.source, c.target) ?? 10;
+            setLigs((ls) => addEdge({ ...c, id: novoId(), label: rotuloLig({ tipo, metros }), data: { tipo, metros }, style: estiloLig(tipo) }, ls));
+            mudou();
+          }}
           fitView
           onInit={setVista}
           defaultEdgeOptions={{ type: "straight" }}
-          deleteKeyCode={null}
+          deleteKeyCode="Delete"
+          onNodesDelete={mudou}
+          onEdgesDelete={mudou}
         >
           <Background />
           <Controls showInteractive={false} />
@@ -136,6 +147,48 @@ export function PaginaDiagrama({ projetoId }: { projetoId: string }) {
             {ligSel.data?.tipo !== "wifi" && <Campo rotulo="Metros"><input inputMode="decimal" value={ligSel.data?.metros} onChange={(e) => alterarLig({ metros: Number(e.target.value.replace(",", ".")) || 0 })} /></Campo>}
           </div>
           <button className="botao-link perigo-texto" onClick={() => { setLigs((ls) => ls.filter((l) => l.id !== ligSel.id)); mudou(); }}>Remover ligação</button>
+        </section>
+      )}
+
+      {ligs.length > 0 && (
+        <section className="cartao">
+          <h2>Ligações e metragens</h2>
+          <ul className="lista-simples">
+            {ligs.map((l) => {
+              const d = l.data as DadosLig;
+              const nomeDe = (id: string) => { const n = nos.find((x) => x.id === id); return n ? n.data.rotulo || TIPOS_NO[n.data.tipo].nome : "?"; };
+              return (
+                <li key={l.id} className="linha-campo">
+                  <span>{nomeDe(l.source)} ↔ {nomeDe(l.target)}</span>
+                  <select aria-label={`Tipo ${nomeDe(l.source)} ↔ ${nomeDe(l.target)}`} value={d.tipo} onChange={(e) => alterarLigacao(l.id, { tipo: e.target.value as TipoLigacao })}>
+                    {Object.entries(TIPOS_LIGACAO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  </select>
+                  {d.tipo !== "wifi" && <input inputMode="decimal" style={{ width: "5em" }} aria-label={`Metros ${nomeDe(l.source)} ↔ ${nomeDe(l.target)}`} defaultValue={d.metros} key={`${l.id}-${d.metros}`} onBlur={(e) => { const m = Number(e.target.value.replace(",", ".")); if (m >= 0 && m !== d.metros) alterarLigacao(l.id, { metros: m }); }} />}
+                </li>
+              );
+            })}
+          </ul>
+          {projeto.plantas?.some((pl) => pl.metrosPorPixel) && (
+            <button className="botao secundario" onClick={() => {
+              const estimadas = new Map<string, number>();
+              for (const l of ligs) {
+                const m = (l.data as DadosLig).tipo === "wifi" ? undefined : metragemEstimada(projeto.plantas, l.source, l.target);
+                if (m !== undefined && m !== (l.data as DadosLig).metros) estimadas.set(l.id, m);
+              }
+              const n = estimadas.size;
+              if (n) {
+                setLigs((ls) => ls.map((l) => {
+                  const m = estimadas.get(l.id);
+                  if (m === undefined) return l;
+                  const data = { ...(l.data as DadosLig), metros: m };
+                  return { ...l, data, label: rotuloLig(data) };
+                }));
+                mudou();
+              }
+              avisar({ tipo: "ok", texto: n ? `${n} metragem(ns) estimada(s) pela planta. Confira e salve.` : "Nada a mudar: as ligações já estão estimadas ou os aparelhos não vieram de uma planta com escala." });
+            }}>Estimar metragens pela planta</button>
+          )}
+          <p className="dica">Pela planta: linha reta × 1,3 (o cabo contorna paredes e passa pelo forro) + 3 m de subida, descida e sobra. Só vale para aparelhos que vieram da planta com escala. Ajuste se souber o caminho real.</p>
         </section>
       )}
 

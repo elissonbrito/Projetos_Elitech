@@ -43,6 +43,13 @@ test("diagrama: abrir .drawio e plano de IP com conferência", async ({ page }) 
   await page.getByRole("link", { name: /Diagrama/ }).click();
   await page.getByTestId("entrada-drawio").setInputFiles({ name: "rede.drawio", mimeType: "application/xml", buffer: Buffer.from(DRAWIO) });
   await expect(page.getByText(/Do draw.io: 2 aparelho\(s\) e 1 ligação/)).toBeVisible();
+  const metros = page.getByLabel("Metros Switch PoE do rack ↔ Câmera portão");
+  await expect(metros).toHaveValue("45");
+  await metros.fill("52");
+  await metros.blur();
+  await page.getByRole("button", { name: "Salvar diagrama" }).click();
+  await expect(page.getByText("Diagrama salvo.")).toBeVisible();
+  await expect(page.getByLabel("Metros Switch PoE do rack ↔ Câmera portão")).toHaveValue("52");
 
   await page.getByRole("button", { name: "+ Rede" }).click();
   await page.getByLabel("Nome", { exact: true }).fill("Câmeras");

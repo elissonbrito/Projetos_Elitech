@@ -91,6 +91,20 @@ function EditorPlanta({ projeto, planta }: { projeto: Projeto; planta: Planta })
   }, [servicos, pid, org, planta.id, planta.tipoMime]);
 
   const ponto = planta.pontos.find((p) => p.id === selecionado);
+  // Tecla Delete apaga o ponto selecionado (fora de campos de texto, onde Delete apaga letras).
+  useEffect(() => {
+    if (!selecionado) return;
+    const aoTeclar = (e: KeyboardEvent) => {
+      const alvo = e.target as HTMLElement;
+      if (e.key !== "Delete" || alvo.closest("input, textarea, select, [contenteditable]")) return;
+      e.preventDefault();
+      const id = selecionado;
+      setSelecionado(undefined);
+      void executar(() => servicos.plantas.removerPonto(pid, planta.id, id), "Ponto apagado.");
+    };
+    window.addEventListener("keydown", aoTeclar);
+    return () => window.removeEventListener("keydown", aoTeclar);
+  }, [selecionado, executar, servicos, pid, planta.id]);
   const toque = async (e: MouseEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const c = { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) };
@@ -112,11 +126,18 @@ function EditorPlanta({ projeto, planta }: { projeto: Projeto; planta: Planta })
         ))}
       </div>
       {modo === "marcar" && (
-        <Campo rotulo="Tipo do ponto" dica="Toque na planta para marcar.">
-          <select value={tipo} onChange={(e) => setTipo(e.target.value as TipoNo)}>
-            {Object.entries(TIPOS_NO).map(([k, v]) => <option key={k} value={k}>{v.icone} {v.nome}</option>)}
-          </select>
-        </Campo>
+        <>
+          <Campo rotulo="Tipo do ponto" dica="Toque na planta para marcar.">
+            <select value={tipo} onChange={(e) => setTipo(e.target.value as TipoNo)}>
+              {Object.entries(TIPOS_NO).map(([k, v]) => <option key={k} value={k}>{v.icone} {v.nome}</option>)}
+            </select>
+          </Campo>
+          {planta.pontos.length > 0 && (
+            <button className="botao-link" onClick={() => executar(() => servicos.plantas.removerPonto(pid, planta.id, planta.pontos[planta.pontos.length - 1].id), "Último ponto desfeito.")}>
+              ↶ Desfazer último ponto ({planta.pontos[planta.pontos.length - 1].rotulo})
+            </button>
+          )}
+        </>
       )}
       {modo === "calibrar" && (
         <div className="dica">
@@ -132,7 +153,7 @@ function EditorPlanta({ projeto, planta }: { projeto: Projeto; planta: Planta })
           )}
         </div>
       )}
-      {modo === "ver" && <p className="dica">{ponto ? "Toque na planta para mover o ponto selecionado." : "Toque num ponto para editar."}</p>}
+      {modo === "ver" && <p className="dica">{ponto ? "Toque na planta para mover o ponto selecionado. Para apagar, tecla Delete ou o botão abaixo da planta." : "Toque num ponto para editar, mover ou apagar."}</p>}
 
       <div className="area-planta">
         <div className="planta-zoom" style={{ width: `${zoom * 100}%` }} onClick={toque} data-testid="planta">
@@ -167,14 +188,28 @@ function EditorPlanta({ projeto, planta }: { projeto: Projeto; planta: Planta })
             </div>
           )}
           {dist !== undefined && <p><b>{dist.toLocaleString("pt-BR")} m</b> em linha reta <small>(o cabo costuma passar por um caminho mais longo)</small></p>}
-          <BotaoConfirmar rotulo="Remover ponto" classe="botao-link perigo-texto" confirmacao="Remover" aoConfirmar={async () => { await executar(() => servicos.plantas.removerPonto(pid, planta.id, ponto.id)); setSelecionado(undefined); }} />
+          <BotaoConfirmar rotulo="Apagar este ponto" classe="botao perigo" confirmacao="Apagar" aoConfirmar={async () => { await executar(() => servicos.plantas.removerPonto(pid, planta.id, ponto.id)); setSelecionado(undefined); }} />
         </section>
       )}
 
       <section className="cartao">
         <h2>Pontos</h2>
         {legenda.length === 0 ? <p className="secundario">Nenhum ponto marcado.</p> : (
-          <ul className="lista-simples">{legenda.map(([t, n]) => <li key={t}><span style={{ color: TIPOS_NO[t].cor }}>{TIPOS_NO[t].icone}</span> {TIPOS_NO[t].nome}: <b>{n}</b></li>)}</ul>
+          <>
+            <ul className="lista-simples">{legenda.map(([t, n]) => <li key={t}><span style={{ color: TIPOS_NO[t].cor }}>{TIPOS_NO[t].icone}</span> {TIPOS_NO[t].nome}: <b>{n}</b></li>)}</ul>
+            <details>
+              <summary>Ver e apagar pontos ({planta.pontos.length})</summary>
+              <ul className="lista-simples">
+                {planta.pontos.map((p) => (
+                  <li key={p.id}>
+                    <span style={{ color: TIPOS_NO[p.tipo].cor }}>{TIPOS_NO[p.tipo].icone}</span>{" "}
+                    <button className="botao-link" onClick={() => { setSelecionado(p.id); setModo("ver"); }}>{p.rotulo}</button>{" "}
+                    <button className="botao-link perigo-texto" aria-label={`Apagar ${p.rotulo}`} onClick={async () => { await executar(() => servicos.plantas.removerPonto(pid, planta.id, p.id), `${p.rotulo} apagado.`); if (selecionado === p.id) setSelecionado(undefined); }}>✕ apagar</button>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          </>
         )}
         <div className="linha-botoes coluna">
           <button className="botao secundario" disabled={!planta.pontos.length} onClick={() => executar(() => servicos.plantas.levarAoDiagrama(pid, planta.id), "Pontos levados para o diagrama.")}>Levar pontos para o diagrama</button>

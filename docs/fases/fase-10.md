@@ -57,3 +57,17 @@ A proposta da Fase 1 (seção 3, decidido em 03/12) previa que a **proposta téc
 - **No portal do cliente, a proposta continua sem o diagrama.** O banco não entrega o desenho ao cliente, como decidido na Fase 9.
 - Versões emitidas antes desta mudança saem sem as duas seções. Para tê-las, emita uma versão nova.
 - Verificação: 210 cenários (1 novo), banco 50/50, interface 15/15.
+
+## Ajustes pelo uso (04/12/2026)
+- **Planta:** apagar ficou mais fácil. No modo "Marcar ponto" há **Desfazer último ponto**. Em "Pontos", a opção **Ver e apagar pontos** lista cada ponto com o botão de apagar. Pedido do usuário: **sem trava** contra toque duplo; apagar resolve.
+- **CFTV analógico:** novos aparelhos **Câmera analógica (HD)** (HDCVI/AHD/TVI) e **Gravador (DVR)**, e a ligação **Cabo coaxial**.
+  - Ligar uma câmera analógica no diagrama já cria a ligação como coaxial.
+  - **Itens gerados:** coaxial bipolar 4 mm (rolos de 100 m), BNC, balun (câmera analógica por UTP), P4 e fonte 12 V.
+  - **Avisos:** câmera analógica fora do DVR; coaxial ligado a aparelho de rede.
+  - O draw.io também reconhece DVR, XVR, MHDX, HDCVI, AHD e TVI, e coaxial, RG59 e BNC.
+- Verificação: 213 cenários (3 novos), interface 16/16 (1 novo: desfazer e apagar pontos).
+- **Tecla Delete:** no computador, apaga o ponto selecionado na planta e o aparelho ou a ligação selecionados no diagrama. Dentro de campos de texto, continua apagando letras.
+- **Metragens do diagrama:** a lista **Ligações e metragens** fica abaixo do desenho, com tipo e metros editáveis, sem precisar acertar o toque na linha.
+  - **Ligação nova** entre aparelhos vindos de uma planta com escala já nasce com a metragem estimada: linha reta × 1,3 + 3 m de subida, descida e sobra.
+  - **"Estimar metragens pela planta"** recalcula as ligações que já existem. Sem planta, o padrão continua 10 m.
+- Verificação: 214 cenários, interface 16/16.

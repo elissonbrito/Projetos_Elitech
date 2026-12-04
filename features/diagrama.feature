@@ -81,3 +81,35 @@ Funcionalidade: Diagrama de topologia
     Dado que o projeto foi cancelado
     Quando tento salvar um diagrama com um switch de 8 portas ligado a 3 computadores
     Então devo ver o erro "PROJETO_SOMENTE_LEITURA"
+
+  Cenário: CFTV analógico com DVR, coaxial e balun
+    Quando salvo o diagrama com os aparelhos:
+      | id | tipo             | rotulo   |
+      | d  | dvr              | DVR      |
+      | c1 | camera_analogica | Entrada  |
+      | c2 | camera_analogica | Fundos   |
+      | c3 | camera_analogica | Garagem  |
+    E as ligações:
+      | origem | destino | tipo    | metros |
+      | d      | c1      | coaxial | 40     |
+      | d      | c2      | coaxial | 60     |
+      | d      | c3      | utp     | 30     |
+    E gero os itens a partir do diagrama
+    Então o diagrama não deve ter alertas
+    E o projeto deve ter o item "Gravador DVR" com quantidade 1
+    E o projeto deve ter o item "Câmera analógica HD (HDCVI/AHD/TVI)" com quantidade 3
+    E o projeto deve ter o item "Cabo coaxial bipolar 4 mm (rolo 100 m)" com quantidade 2
+    E o projeto deve ter o item "Conector BNC" com quantidade 5
+    E o projeto deve ter o item "Balun (par)" com quantidade 1
+    E o projeto deve ter o item "Fonte 12 V para câmera" com quantidade 3
+
+  Cenário: Câmera analógica fora do DVR e coaxial em aparelho de rede
+    Quando salvo o diagrama com os aparelhos:
+      | id | tipo             | rotulo  |
+      | s  | switch_poe       | Switch  |
+      | c1 | camera_analogica | Entrada |
+    E as ligações:
+      | origem | destino | tipo    | metros |
+      | s      | c1      | coaxial | 20     |
+    Então o diagrama deve ter o alerta "Entrada: câmera analógica vai direto ao DVR"
+    E o diagrama deve ter o alerta "Switch: cabo coaxial só liga câmera analógica ao DVR"

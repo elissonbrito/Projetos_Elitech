@@ -3,7 +3,7 @@ import type { ItemCalculado, TipoItem } from "./projeto";
 
 /** Diagrama de topologia do projeto: aparelhos (nós) e ligações com metragem. */
 export type TipoNo =
-  | "internet" | "roteador" | "switch" | "switch_poe" | "ap" | "camera" | "nvr"
+  | "internet" | "roteador" | "switch" | "switch_poe" | "ap" | "camera" | "nvr" | "camera_analogica" | "dvr"
   | "computador" | "servidor" | "impressora" | "nobreak" | "alarme" | "portao" | "outro";
 
 export const TIPOS_NO: Record<TipoNo, { nome: string; icone: string; cor: string; portas?: number; item?: { tipo: TipoItem; descricao: string } }> = {
@@ -14,6 +14,8 @@ export const TIPOS_NO: Record<TipoNo, { nome: string; icone: string; cor: string
   ap: { nome: "Access point", icone: "◉", cor: "#004f99", item: { tipo: "equipamento", descricao: "Access point Wi-Fi" } },
   camera: { nome: "Câmera IP", icone: "◎", cor: "#7a132e", item: { tipo: "equipamento", descricao: "Câmera IP" } },
   nvr: { nome: "Gravador (NVR)", icone: "▣", cor: "#7a132e", portas: 8, item: { tipo: "equipamento", descricao: "Gravador NVR" } },
+  camera_analogica: { nome: "Câmera analógica (HD)", icone: "◍", cor: "#9c4a1a", item: { tipo: "equipamento", descricao: "Câmera analógica HD (HDCVI/AHD/TVI)" } },
+  dvr: { nome: "Gravador (DVR)", icone: "▣", cor: "#9c4a1a", portas: 8, item: { tipo: "equipamento", descricao: "Gravador DVR" } },
   computador: { nome: "Computador", icone: "▭", cor: "#5a626e" },
   servidor: { nome: "Servidor", icone: "▥", cor: "#00285a", item: { tipo: "equipamento", descricao: "Servidor" } },
   impressora: { nome: "Impressora", icone: "▦", cor: "#5a626e" },
@@ -23,8 +25,9 @@ export const TIPOS_NO: Record<TipoNo, { nome: string; icone: string; cor: string
   outro: { nome: "Outro", icone: "◇", cor: "#5a626e" },
 };
 
-export type TipoLigacao = "utp" | "fibra" | "wifi";
-export const TIPOS_LIGACAO: Record<TipoLigacao, string> = { utp: "Cabo UTP", fibra: "Fibra óptica", wifi: "Wi-Fi" };
+export type TipoLigacao = "utp" | "fibra" | "wifi" | "coaxial";
+export const TIPOS_LIGACAO: Record<TipoLigacao, string> = { utp: "Cabo UTP", fibra: "Fibra óptica", wifi: "Wi-Fi", coaxial: "Cabo coaxial" };
+export const COR_LIGACAO: Record<TipoLigacao, string> = { utp: "#004f99", fibra: "#7a132e", wifi: "#004f99", coaxial: "#9c4a1a" };
 
 export interface No { id: string; tipo: TipoNo; rotulo: string; x: number; y: number; portas?: number }
 export interface Ligacao { id: string; origem: string; destino: string; tipo: TipoLigacao; metros: number }
@@ -60,6 +63,12 @@ export function conferirDiagrama(d: Diagrama): string[] {
     const portas = n.portas ?? TIPOS_NO[n.tipo].portas;
     const cabeadas = ls.filter((l) => l.tipo !== "wifi").length;
     if (portas && cabeadas > portas) alertas.push(`${nome(n)}: ${cabeadas} cabos para ${portas} portas.`);
+    if (n.tipo === "camera_analogica" && ls.length > 0) {
+      if (!ls.some((l) => vizinho(l, n.id).tipo === "dvr")) alertas.push(`${nome(n)}: câmera analógica vai direto ao DVR (coaxial ou UTP com balun).`);
+      if (ls.some((l) => l.tipo === "fibra" || l.tipo === "wifi")) alertas.push(`${nome(n)}: câmera analógica não usa fibra nem Wi-Fi.`);
+    }
+    if (n.tipo !== "camera_analogica" && ls.some((l) => l.tipo === "coaxial") && !["dvr", "outro"].includes(n.tipo))
+      alertas.push(`${nome(n)}: cabo coaxial só liga câmera analógica ao DVR.`);
     if ((n.tipo === "camera" || n.tipo === "ap") && ls.length > 0) {
       const alimentado = ls.some((l) => l.tipo === "utp" && ["switch_poe", "nvr"].includes(vizinho(l, n.id).tipo));
       if (!alimentado) alertas.push(`${nome(n)} não está ligado por UTP a um switch PoE ou ao gravador: vai precisar de fonte.`);
@@ -86,6 +95,21 @@ export function itensDoDiagrama(d: Diagrama, folgaCabo = 10): ItemCalculado[] {
     itens.push({ chave: "diagrama:utp", tipo: "material", descricao: "Cabo de rede UTP (caixa 305 m)", unidade: "cx", quantidade: teto(total / 305), observacao: `${total} m previstos no diagrama` });
   }
   if (utp.length > 0) itens.push({ chave: "diagrama:rj45", tipo: "material", descricao: "Conector RJ45", unidade: "un", quantidade: teto(utp.length * 2 * 1.1) });
+  const coaxiais = d.ligacoes.filter((l) => l.tipo === "coaxial");
+  const metrosCoaxial = coaxiais.reduce((s, l) => s + l.metros, 0);
+  if (metrosCoaxial > 0) {
+    const total = teto(metrosCoaxial * (1 + folgaCabo / 100));
+    itens.push({ chave: "diagrama:coaxial", tipo: "material", descricao: "Cabo coaxial bipolar 4 mm (rolo 100 m)", unidade: "rl", quantidade: teto(total / 100), observacao: `${total} m previstos no diagrama` });
+  }
+  if (coaxiais.length > 0) itens.push({ chave: "diagrama:bnc", tipo: "material", descricao: "Conector BNC", unidade: "un", quantidade: teto(coaxiais.length * 2 * 1.1) });
+  const porId = new Map(d.nos.map((n) => [n.id, n]));
+  const analogicaPorUtp = utp.filter((l) => [l.origem, l.destino].some((id) => porId.get(id)?.tipo === "camera_analogica"));
+  if (analogicaPorUtp.length > 0) itens.push({ chave: "diagrama:balun", tipo: "material", descricao: "Balun (par)", unidade: "par", quantidade: analogicaPorUtp.length });
+  const analogicas = d.nos.filter((n) => n.tipo === "camera_analogica").length;
+  if (analogicas > 0) {
+    itens.push({ chave: "diagrama:p4", tipo: "material", descricao: "Conector P4 (alimentação)", unidade: "un", quantidade: analogicas });
+    itens.push({ chave: "diagrama:fonte12", tipo: "equipamento", descricao: "Fonte 12 V para câmera", unidade: "un", quantidade: analogicas, observacao: "ou uma fonte central (colmeia) com a soma das câmeras" });
+  }
   const metrosFibra = d.ligacoes.filter((l) => l.tipo === "fibra").reduce((s, l) => s + l.metros, 0);
   if (metrosFibra > 0) itens.push({ chave: "diagrama:fibra", tipo: "material", descricao: "Cabo de fibra óptica", unidade: "m", quantidade: teto(metrosFibra * (1 + folgaCabo / 100)) });
   return itens;
@@ -104,7 +128,7 @@ export function paraDrawio(d: Diagrama, titulo: string): string {
       return `<mxCell id="${xml(n.id)}" value="${xml(`${nome(n)}\n(${t.nome})`)}" style="${estilo}" vertex="1" parent="1"><mxGeometry x="${Math.round(n.x)}" y="${Math.round(n.y)}" width="140" height="60" as="geometry"/></mxCell>`;
     }),
     ...d.ligacoes.map((l) => {
-      const estilo = `endArrow=none;html=1;strokeWidth=2;strokeColor=${l.tipo === "fibra" ? "#7a132e" : "#004f99"};${l.tipo === "wifi" ? "dashed=1;" : ""}`;
+      const estilo = `endArrow=none;html=1;strokeWidth=2;strokeColor=${COR_LIGACAO[l.tipo]};${l.tipo === "wifi" ? "dashed=1;" : ""}`;
       const rotulo = l.tipo === "wifi" ? "Wi-Fi" : `${TIPOS_LIGACAO[l.tipo]} ${l.metros} m`;
       return `<mxCell id="${xml(l.id)}" value="${xml(rotulo)}" style="${estilo}" edge="1" parent="1" source="${xml(l.origem)}" target="${xml(l.destino)}"><mxGeometry relative="1" as="geometry"/></mxCell>`;
     }),
@@ -130,7 +154,9 @@ const textoDoRotulo = (v: string) =>
 
 const PALAVRAS_TIPO: [RegExp, TipoNo][] = [
   [/switch.*poe|poe.*switch/, "switch_poe"],
-  [/\b(nvr|dvr|gravador|recorder)\b/, "nvr"],
+  [/\b(dvr|xvr|mhdx)\b/, "dvr"],
+  [/\b(nvr|gravador|recorder)\b/, "nvr"],
+  [/anal[oó]gic|hdcvi|\bahd\b|\btvi\b|\bvhd\b/, "camera_analogica"],
   [/c[aâ]mera|camera|\bcam\b|\bipc\b/, "camera"],
   [/\bswitch\b|\bsw\b/, "switch"],
   [/access ?point|\bap\b|wi-?fi|wireless/, "ap"],
@@ -157,7 +183,7 @@ function tipoDoAparelho(rotulo: string, estilo: string): { tipo: TipoNo; rotulo:
 
 function ligacaoDoRotulo(rotulo: string, estilo: string): { tipo: TipoLigacao; metros: number } {
   const t = `${rotulo} ${estilo}`.toLowerCase();
-  const tipo: TipoLigacao = /fibra|fiber|\bfo\b|optic/.test(t) ? "fibra" : /wi-?fi|wireless|sem fio/.test(t) || /dashed=1/.test(estilo) ? "wifi" : "utp";
+  const tipo: TipoLigacao = /fibra|fiber|\bfo\b|optic/.test(t) ? "fibra" : /coax|rg-?59|rg-?6\b|\bbnc\b/.test(t) ? "coaxial" : /wi-?fi|wireless|sem fio/.test(t) || /dashed=1/.test(estilo) ? "wifi" : "utp";
   const m = /(\d+(?:[.,]\d+)?)\s*m\b/.exec(rotulo.toLowerCase());
   return { tipo, metros: tipo === "wifi" || !m ? 0 : Number(m[1].replace(",", ".")) };
 }

@@ -1,3 +1,4 @@
+import { metragemEstimada } from "../../src/domain/planta";
 import assert from "node:assert/strict";
 import { defineParameterType, Given, Then, When } from "@cucumber/cucumber";
 import { caminhoDaPlanta } from "../../src/domain/projeto";
@@ -92,4 +93,10 @@ When("marco {int} câmeras sem nome ao mesmo tempo", async function (this: Mundo
 Then("a planta deve ter os pontos {string}", async function (this: Mundo, lista: string) {
   const pl = (await this.projeto()).plantas!.find((x) => x.id === plantaId)!;
   assert.deepEqual(pl.pontos.map((p) => p.rotulo).sort(), lista.split(", "));
+});
+
+Then("o cabo estimado entre {string} e {string} deve ser {int} m", async function (this: Mundo, a: string, b: string, m: number) {
+  const p = await this.projeto();
+  const no = (r: string) => p.diagrama!.nos.find((n) => n.rotulo === r)!.id;
+  assert.equal(metragemEstimada(p.plantas, no(a), no(b)), m);
 });

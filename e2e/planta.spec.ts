@@ -65,3 +65,25 @@ test("planta em PDF vira imagem no aparelho", async ({ page }) => {
   await expect(page.getByRole("img", { name: "Planta planta" })).toBeVisible();
   expect(erros.filter((e) => /Content Security Policy|worker/i.test(e))).toEqual([]);
 });
+
+test("planta: desfazer o último ponto e apagar pela lista", async ({ page }) => {
+  await novoProjeto(page);
+  await page.getByLabel("Nome (andar, setor…)").fill("Térreo");
+  await page.getByTestId("entrada-planta").setInputFiles({ name: "planta.png", mimeType: "image/png", buffer: PNG });
+  await expect(page.getByRole("img", { name: "Planta Térreo" })).toBeVisible();
+  await page.getByRole("radio", { name: "Marcar ponto" }).click();
+  await page.getByLabel("Tipo do ponto").selectOption("servidor");
+  await tocar(page, 0.3, 0.3);
+  await tocar(page, 0.45, 0.3);
+  await tocar(page, 0.6, 0.6);
+  await expect(page.locator(".ponto")).toHaveCount(3);
+  await page.getByRole("button", { name: /Desfazer último ponto \(Servidor 3\)/ }).click();
+  await expect(page.locator(".ponto")).toHaveCount(2);
+  await page.getByText(/Ver e apagar pontos \(2\)/).click();
+  await page.getByRole("button", { name: "Apagar Servidor 2" }).click();
+  await expect(page.locator(".ponto")).toHaveCount(1);
+  await expect(page.getByText("Servidor: 1")).toBeVisible();
+  await page.getByRole("button", { name: "Servidor 1" }).first().click();
+  await page.keyboard.press("Delete");
+  await expect(page.getByText("Nenhum ponto marcado.")).toBeVisible();
+});

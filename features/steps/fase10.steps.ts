@@ -283,3 +283,13 @@ Given("que existe o chamado {string} com uma captura anexada", async function (t
 Then("a nuvem deve guardar {int} arquivo de captura", function (this: Mundo, n: number) {
   assert.equal([...this.arquivosRemotos.arquivos.keys()].filter((k) => k.includes("/capturas/")).length, n);
 });
+
+When("importo do draw.io o {string} ligado à {string} por {string}", async function (this: Mundo, a: string, b: string, lig: string) {
+  const arquivo = `<mxfile><diagram name="p"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>` +
+    `<mxCell id="a" value="${a}" style="rounded=1;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="120" height="60" as="geometry"/></mxCell>` +
+    `<mxCell id="b" value="${b}" style="rounded=1;" vertex="1" parent="1"><mxGeometry x="300" y="0" width="120" height="60" as="geometry"/></mxCell>` +
+    `<mxCell id="e" value="${lig}" style="endArrow=none;" edge="1" parent="1" source="a" target="b"><mxGeometry relative="1" as="geometry"/></mxCell>` +
+    `</root></mxGraphModel></diagram></mxfile>`;
+  await projetoNovo(this);
+  resumoDrawio = await this.servicos.projetos.importarDrawio(this.projetoId, arquivo);
+});

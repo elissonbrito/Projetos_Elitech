@@ -1,7 +1,7 @@
 import { jsPDF } from "jspdf";
 import { NOMES_TIPO_ITEM, documentoDaVersao, type Projeto } from "../domain/projeto";
 import { normasDeReferencia } from "../domain/normas";
-import { TIPOS_LIGACAO, TIPOS_NO, type Diagrama } from "../domain/diagrama";
+import { COR_LIGACAO, TIPOS_LIGACAO, TIPOS_NO, type Diagrama } from "../domain/diagrama";
 import { aplicarPapelTimbrado, cor, CORES, LARGURA, LIMITE_CONTEUDO, MARGEM, TOPO_CONTEUDO } from "./papel";
 
 export interface DadosProposta {
@@ -210,8 +210,7 @@ function desenharDiagrama(doc: jsPDF, d: Diagrama, topo: number, soMedir = false
   doc.setFontSize(Math.max(5.5, Math.min(8, 18 * escala)));
   for (const l of d.ligacoes) {
     const [a, b] = [centro(l.origem), centro(l.destino)];
-    const corLinha = l.tipo === "fibra" ? CORES.vinho : CORES.marinho;
-    doc.setDrawColor(corLinha[0], corLinha[1], corLinha[2]);
+    doc.setDrawColor(...rgb(COR_LIGACAO[l.tipo]));
     doc.setLineWidth(0.4);
     if (l.tipo === "wifi") doc.setLineDashPattern([1.5, 1.2], 0);
     doc.line(a.x, a.y, b.x, b.y);

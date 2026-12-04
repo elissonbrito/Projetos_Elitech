@@ -105,3 +105,21 @@ export function levarAoDiagrama(pl: Planta, d: Diagrama, novoId: () => string): 
   });
   return { planta: { ...pl, pontos }, diagrama: { ...d, nos }, criados };
 }
+
+/**
+ * Cabo estimado entre dois aparelhos do diagrama pela planta com escala:
+ * linha reta × FATOR_CAMINHO (o cabo contorna paredes e passa por forro/eletroduto) + SOBRA_PONTAS
+ * (subida e descida nas pontas e folga para crimpar). É estimativa: ajuste se souber o caminho real.
+ * Sem planta com escala que tenha os dois aparelhos, devolve undefined.
+ */
+export const FATOR_CAMINHO = 1.3;
+export const SOBRA_PONTAS = 3;
+export function metragemEstimada(plantas: Planta[] | undefined, noA: string, noB: string): number | undefined {
+  for (const pl of plantas ?? []) {
+    if (!pl.metrosPorPixel) continue;
+    const a = pl.pontos.find((p) => p.noId === noA);
+    const b = pl.pontos.find((p) => p.noId === noB);
+    if (a && b) return Math.ceil(pixels(pl, a, b) * pl.metrosPorPixel * FATOR_CAMINHO + SOBRA_PONTAS);
+  }
+  return undefined;
+}

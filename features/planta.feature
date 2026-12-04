@@ -68,3 +68,11 @@ Funcionalidade: Planta do local com pontos marcados
     Dado que adicionei a planta "Térreo" com 1000 × 800 px
     Quando marco 3 câmeras sem nome ao mesmo tempo
     Então a planta deve ter os pontos "Câmera IP 1, Câmera IP 2, Câmera IP 3"
+
+  Cenário: Metragem do cabo estimada pela planta
+    Dado que adicionei a planta "Térreo" com 1000 × 800 px
+    E que calibrei a escala com os pontos (0,1; 0,5) e (0,6; 0,5) medindo 10 m
+    E que marquei a câmera "Entrada" em (0,1; 0,1)
+    E que marquei o switch PoE "Rack" em (0,4; 0,1)
+    Quando levo os pontos da planta para o diagrama
+    Então o cabo estimado entre "Entrada" e "Rack" deve ser 11 m
